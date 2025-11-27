@@ -1,0 +1,6 @@
+{
+  "name": "javascript-test-fixtures",
+  "version": "1.0.0",
+  "description": "Test fixtures for JavaScript processor testing",
+  "type": "module"
+}
