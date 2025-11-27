@@ -1,0 +1,399 @@
+"""
+Go language processor for extracting code entities from Go source files.
+
+This module provides a specialized processor for Go programming language that handles:
+- Import statements (including aliased, dot, and blank imports)
+- Function definitions and methods with receiver information
+- Struct and interface type definitions
+- Go-specific language constructs
+
+The processor integrates with the Cognee code analysis pipeline to provide semantic
+understanding of Go code for knowledge graph generation.
+"""
+
+from abc import ABC, abstractmethod
+from typing import List, Optional
+from tree_sitter import Node
+from cognee.shared.CodeGraphEntities import (
+    ImportStatement,
+    FunctionDefinition,
+    ClassDefinition,
+)
+from cognee.shared.logging_utils import get_logger
+
+logger = get_logger()
+
+
+class LanguageProcessor(ABC):
+    """Abstract base class for language-specific code processors."""
+    
+    def __init__(self, language: str):
+        self.language = language
+        
+    @abstractmethod
+    def extract_imports(self, node: Node, file_path: str, source_code: bytes) -> List[ImportStatement]:
+        """Extract import/require statements from the AST."""
+        pass
+    
+    @abstractmethod
+    def extract_functions(self, node: Node, file_path: str, source_code: bytes) -> List[FunctionDefinition]:
+        """Extract function definitions from the AST."""
+        pass
+    
+    @abstractmethod
+    def extract_classes(self, node: Node, file_path: str, source_code: bytes) -> List[ClassDefinition]:
+        """Extract class/interface/struct definitions from the AST."""
+        pass
+    
+    def get_node_text(self, node: Node, source_code: bytes) -> str:
+        """Get the text content of a node."""
+        return source_code[node.start_byte:node.end_byte].decode('utf-8', errors='ignore')
+
+
+class GoProcessor(LanguageProcessor):
+    """Processor for Go language code."""
+    
+    # Node types for Go based on tree-sitter-go grammar
+    IMPORT_NODE_TYPES = ['import_declaration', 'import_spec']
+    FUNCTION_NODE_TYPES = ['function_declaration', 'method_declaration']
+    CLASS_NODE_TYPES = ['type_declaration', 'struct_type', 'interface_type', 'type_spec']
+    PACKAGE_NODE_TYPES = ['package_clause']
+    VAR_NODE_TYPES = ['var_declaration', 'const_declaration']
+    
+    def __init__(self):
+        super().__init__('go')
+        self._language_parser = None
+        self._go_language = None
+    
+    def _get_go_parser(self):
+        """Lazy initialization of Go tree-sitter parser."""
+        try:
+            from tree_sitter_language_pack import get_language, get_parser
+            
+            if self._language_parser is None:
+                self._go_language = get_language('go')
+                self._language_parser = get_parser('go')
+                self._language_parser.set_language(self._go_language)
+            
+            return self._language_parser
+        except ImportError:
+            logger.debug("Tree-sitter Go language pack not available, falling back to basic parsing")
+            return None
+    
+    def extract_imports(self, node: Node, file_path: str, source_code: bytes) -> List[ImportStatement]:
+        """Extract Go import statements."""
+        imports = []
+        
+        if node.type in self.IMPORT_NODE_TYPES:
+            try:
+                node_text = self.get_node_text(node, source_code)
+                
+                if node.type == 'import_declaration':
+                    # Handle import declarations: import "package" or import ( ... )
+                    if '"' in node_text:
+                        # Simple import: import "package"
+                        import_path = self._extract_import_path(node_text)
+                        if import_path:
+                            import_stmt = ImportStatement(
+                                name=import_path.split('/')[-1],  # Use last part of package path
+                                module=import_path,
+                                start_point=node.start_point,
+                                end_point=node.end_point,
+                                file_path=file_path,
+                                source_code=source_code[node.start_byte:node.end_byte]
+                            )
+                            imports.append(import_stmt)
+                elif node.type == 'import_spec':
+                    # Handle individual import specifications within import block
+                    import_path = self._extract_import_path(node_text)
+                    alias = self._extract_import_alias(node_text)
+                    
+                    if import_path:
+                        # Handle different import types
+                        if alias == '_':
+                            # Blank import
+                            name = f"blank_{import_path.split('/')[-1]}"
+                        elif alias == '.':
+                            # Dot import
+                            name = f"dot_{import_path.split('/')[-1]}"
+                        elif alias:
+                            # Aliased import
+                            name = alias
+                        else:
+                            # Regular import
+                            name = import_path.split('/')[-1]
+                        
+                        import_stmt = ImportStatement(
+                            name=name,
+                            module=import_path,
+                            start_point=node.start_point,
+                            end_point=node.end_point,
+                            file_path=file_path,
+                            source_code=source_code[node.start_byte:node.end_byte]
+                        )
+                        imports.append(import_stmt)
+                
+            except Exception as e:
+                logger.debug(f"Error parsing Go import: {e}")
+        
+        # Recursively check children
+        for child in node.children:
+            imports.extend(self.extract_imports(child, file_path, source_code))
+            
+        return imports
+    
+    def extract_functions(self, node: Node, file_path: str, source_code: bytes) -> List[FunctionDefinition]:
+        """Extract Go function and method definitions."""
+        functions = []
+        
+        if node.type in self.FUNCTION_NODE_TYPES:
+            try:
+                func_name = "anonymous"
+                receiver_info = ""
+                
+                if node.type == 'function_declaration':
+                    # Extract function name
+                    func_name_node = self._find_child_by_type(node, 'identifier')
+                    if func_name_node:
+                        func_name = self.get_node_text(func_name_node, source_code)
+                
+                elif node.type == 'method_declaration':
+                    # Extract receiver information first
+                    receiver_node = self._find_child_by_type(node, 'parameter_list')
+                    if receiver_node:
+                        receiver_text = self.get_node_text(receiver_node, source_code)
+                        receiver_info = receiver_text.strip()
+                    
+                    # Extract method name
+                    func_name_node = self._find_child_by_type(node, 'field_identifier')
+                    if func_name_node:
+                        method_name = self.get_node_text(func_name_node, source_code)
+                        func_name = f"{receiver_info}.{method_name}" if receiver_info else method_name
+                
+                function_def = FunctionDefinition(
+                    name=func_name,
+                    start_point=node.start_point,
+                    end_point=node.end_point,
+                    file_path=file_path,
+                    source_code=source_code[node.start_byte:node.end_byte]
+                )
+                functions.append(function_def)
+                
+            except Exception as e:
+                logger.debug(f"Error parsing Go function: {e}")
+        
+        # Recursively check children
+        for child in node.children:
+            functions.extend(self.extract_functions(child, file_path, source_code))
+            
+        return functions
+    
+    def extract_classes(self, node: Node, file_path: str, source_code: bytes) -> List[ClassDefinition]:
+        """Extract Go struct and interface definitions."""
+        classes = []
+        
+        if node.type in self.CLASS_NODE_TYPES:
+            try:
+                if node.type == 'type_declaration':
+                    # Handle type declarations: type Name struct { ... } or type Name interface { ... }
+                    type_spec = self._find_child_by_type(node, 'type_spec')
+                    if type_spec:
+                        type_name_node = self._find_child_by_type(type_spec, 'type_identifier')
+                        if type_name_node:
+                            type_name = self.get_node_text(type_name_node, source_code)
+                            
+                            # Check if it's a struct, interface, or other type
+                            struct_type = self._find_child_by_type(type_spec, 'struct_type')
+                            interface_type = self._find_child_by_type(type_spec, 'interface_type')
+                            
+                            if struct_type or interface_type:
+                                class_def = ClassDefinition(
+                                    name=type_name,
+                                    start_point=node.start_point,
+                                    end_point=node.end_point,
+                                    file_path=file_path,
+                                    source_code=source_code[node.start_byte:node.end_byte]
+                                )
+                                classes.append(class_def)
+                
+                elif node.type == 'type_spec':
+                    # Direct type specification (for more granular parsing)
+                    type_name_node = self._find_child_by_type(node, 'type_identifier')
+                    if type_name_node:
+                        type_name = self.get_node_text(type_name_node, source_code)
+                        class_def = ClassDefinition(
+                            name=type_name,
+                            start_point=node.start_point,
+                            end_point=node.end_point,
+                            file_path=file_path,
+                            source_code=source_code[node.start_byte:node.end_byte]
+                        )
+                        classes.append(class_def)
+                
+            except Exception as e:
+                logger.debug(f"Error parsing Go class/struct/interface: {e}")
+        
+        # Recursively check children
+        for child in node.children:
+            classes.extend(self.extract_classes(child, file_path, source_code))
+            
+        return classes
+    
+    def _extract_import_path(self, import_text: str) -> str:
+        """Extract import path from import text."""
+        import re
+        match = re.search(r'"([^"]+)"', import_text)
+        return match.group(1) if match else ""
+    
+    def _extract_import_alias(self, import_text: str) -> str:
+        """Extract import alias from import text."""
+        import_text = import_text.strip()
+        
+        # Handle different import formats
+        if import_text.startswith('.'):
+            return '.'
+        elif import_text.startswith('_'):
+            return '_'
+        elif ' ' in import_text and not import_text.startswith('"'):
+            # Aliased import: alias "package"
+            parts = import_text.split()
+            if len(parts) >= 2 and parts[0] != 'import':
+                return parts[0]
+        
+        return ""
+    
+    def _find_child_by_type(self, node: Node, target_type: str) -> Optional[Node]:
+        """Find first child node of specified type."""
+        for child in node.children:
+            if child.type == target_type:
+                return child
+            # Recursively search
+            found = self._find_child_by_type(child, target_type)
+            if found:
+                return found
+        return None
+
+
+class GenericProcessor(LanguageProcessor):
+    """Fallback processor for languages that don't have specific processors yet."""
+    
+    def __init__(self, language: str):
+        super().__init__(language)
+    
+    def extract_imports(self, node: Node, file_path: str, source_code: bytes) -> List[ImportStatement]:
+        """Generic import extraction - looks for common import patterns."""
+        imports = []
+        
+        # Generic patterns that might indicate imports
+        import_keywords = ['import', 'require', 'include', 'using', 'from']
+        node_text = self.get_node_text(node, source_code)
+        
+        if any(keyword in node_text.lower() for keyword in import_keywords):
+            try:
+                import_stmt = ImportStatement(
+                    name=f"import_{self.language}",
+                    module=f"module_{self.language}",
+                    start_point=node.start_point,
+                    end_point=node.end_point,
+                    file_path=file_path,
+                    source_code=source_code[node.start_byte:node.end_byte]
+                )
+                imports.append(import_stmt)
+            except Exception as e:
+                logger.debug(f"Error parsing generic import: {e}")
+        
+        return imports
+    
+    def extract_functions(self, node: Node, file_path: str, source_code: bytes) -> List[FunctionDefinition]:
+        """Generic function extraction - looks for common function patterns."""
+        functions = []
+        
+        # Look for common function keywords
+        function_keywords = ['function', 'def', 'func', 'fn', 'method']
+        node_text = self.get_node_text(node, source_code)
+        
+        if any(keyword in node_text.lower() for keyword in function_keywords):
+            try:
+                function_def = FunctionDefinition(
+                    name=f"function_{self.language}",
+                    start_point=node.start_point,
+                    end_point=node.end_point,
+                    file_path=file_path,
+                    source_code=source_code[node.start_byte:node.end_byte]
+                )
+                functions.append(function_def)
+            except Exception as e:
+                logger.debug(f"Error parsing generic function: {e}")
+        
+        return functions
+    
+    def extract_classes(self, node: Node, file_path: str, source_code: bytes) -> List[ClassDefinition]:
+        """Generic class extraction - looks for common class patterns."""
+        classes = []
+        
+        # Look for common class keywords
+        class_keywords = ['class', 'struct', 'interface', 'type', 'enum']
+        node_text = self.get_node_text(node, source_code)
+        
+        if any(keyword in node_text.lower() for keyword in class_keywords):
+            try:
+                class_def = ClassDefinition(
+                    name=f"class_{self.language}",
+                    start_point=node.start_point,
+                    end_point=node.end_point,
+                    file_path=file_path,
+                    source_code=source_code[node.start_byte:node.end_byte]
+                )
+                classes.append(class_def)
+            except Exception as e:
+                logger.debug(f"Error parsing generic class: {e}")
+        
+        return classes
+
+
+class LanguageProcessorRegistry:
+    """Registry for language-specific processors."""
+    
+    # Map language names to processor instances
+    processors = {}
+    
+    @classmethod
+    def get_processor(cls, language: str) -> LanguageProcessor:
+        """Get the appropriate processor for a language."""
+        if language in cls.processors:
+            return cls.processors[language]
+        
+        # Create processor based on language
+        if language == 'go':
+            processor = GoProcessor()
+        else:
+            # Fallback to generic processor
+            processor = GenericProcessor(language)
+        
+        cls.processors[language] = processor
+        return processor
+    
+    @classmethod
+    def register_processor(cls, language: str, processor: LanguageProcessor):
+        """Register a custom processor for a language."""
+        cls.processors[language] = processor
+    
+    @classmethod
+    def get_supported_languages(cls) -> List[str]:
+        """Get list of languages with specific processors."""
+        return ['go']
+
+
+if __name__ == "__main__":
+    # Test the Go processor
+    print("Go Language Processor Test")
+    
+    # Test getting Go processor
+    processor = LanguageProcessorRegistry.get_processor('go')
+    print(f"Go: {type(processor).__name__}")
+    
+    # Test getting processor for unsupported language (should return GenericProcessor)
+    generic_processor = LanguageProcessorRegistry.get_processor('python')
+    print(f"Python (unsupported): {type(generic_processor).__name__}")
+    
+    print(f"Supported languages with processors: {LanguageProcessorRegistry.get_supported_languages()}")
