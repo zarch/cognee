@@ -10,6 +10,9 @@ from tree_sitter import Node
 from cognee.tasks.repo_processor.language_processors import RustProcessor
 from cognee.shared.CodeGraphEntities import ImportStatement, ClassDefinition
 
+# Import utility functions for cross-platform path resolution
+from cognee.tests.unit.repo_processor.utils import get_fixture_path, get_fixture_file
+
 
 class TestRustProcessorEnhanced:
     """Test enhanced features for RustProcessor."""

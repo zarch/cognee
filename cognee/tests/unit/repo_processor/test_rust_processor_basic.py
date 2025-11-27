@@ -22,6 +22,9 @@ import asyncio
 import tempfile
 import os
 
+# Import utility functions for cross-platform path resolution
+from cognee.tests.unit.repo_processor.utils import get_fixture_path, get_fixture_file
+
 
 class TestRustProcessor(unittest.TestCase):
     """Test cases for RustProcessor class."""
@@ -29,13 +32,29 @@ class TestRustProcessor(unittest.TestCase):
     def setUp(self):
         """Set up test fixtures."""
         self.processor = RustProcessor()
-        self.test_rust_files = {
-            "sample_basic": "cognee/tests/fixtures/rust/sample_basic.rs",
-            "sample_use": "cognee/tests/fixtures/rust/sample_use.rs",
-            "sample_types": "cognee/tests/fixtures/rust/sample_types.rs",
-            "sample_impl": "cognee/tests/fixtures/rust/sample_impl.rs",
-            "sample_complex": "cognee/tests/fixtures/rust/sample_complex.rs",
-        }
+        
+        # Use utility function for cross-platform compatible path resolution
+        try:
+            rust_fixtures_dir = get_fixture_path('rust')
+            # Rust files are in src/ subdirectory
+            rust_src_dir = rust_fixtures_dir / 'src'
+            self.test_rust_files = {
+                "sample_basic": str(rust_src_dir / "sample_basic.rs"),
+                "sample_use": str(rust_src_dir / "sample_use.rs"),
+                "sample_types": str(rust_src_dir / "sample_types.rs"),
+                "sample_impl": str(rust_src_dir / "sample_impl.rs"),
+                "sample_complex": str(rust_src_dir / "sample_complex.rs"),
+            }
+        except FileNotFoundError as e:
+            print(f"Warning: {e}")
+            # Fallback to original paths
+            self.test_rust_files = {
+                "sample_basic": "cognee/tests/fixtures/rust/src/sample_basic.rs",
+                "sample_use": "cognee/tests/fixtures/rust/src/sample_use.rs",
+                "sample_types": "cognee/tests/fixtures/rust/src/sample_types.rs",
+                "sample_impl": "cognee/tests/fixtures/rust/src/sample_impl.rs",
+                "sample_complex": "cognee/tests/fixtures/rust/src/sample_complex.rs",
+            }
 
     def test_processor_initialization(self):
         """Test RustProcessor initialization."""
@@ -264,14 +283,28 @@ class TestRustProcessorIntegration(unittest.TestCase):
         """Set up integration test fixtures."""
         self.processor = RustProcessor()
 
-        # Check if test files exist
-        self.test_files = {
-            "basic": "cognee/tests/fixtures/rust/sample_basic.rs",
-            "use": "cognee/tests/fixtures/rust/sample_use.rs",
-            "types": "cognee/tests/fixtures/rust/sample_types.rs",
-            "impl": "cognee/tests/fixtures/rust/sample_impl.rs",
-            "complex": "cognee/tests/fixtures/rust/sample_complex.rs",
-        }
+        # Use utility function for cross-platform compatible path resolution
+        try:
+            rust_fixtures_dir = get_fixture_path('rust')
+            # Rust files are in src/ subdirectory
+            rust_src_dir = rust_fixtures_dir / 'src'
+            self.test_files = {
+                "basic": str(rust_src_dir / "sample_basic.rs"),
+                "use": str(rust_src_dir / "sample_use.rs"),
+                "types": str(rust_src_dir / "sample_types.rs"),
+                "impl": str(rust_src_dir / "sample_impl.rs"),
+                "complex": str(rust_src_dir / "sample_complex.rs"),
+            }
+        except FileNotFoundError as e:
+            print(f"Warning: {e}")
+            # Fallback to original paths
+            self.test_files = {
+                "basic": "cognee/tests/fixtures/rust/src/sample_basic.rs",
+                "use": "cognee/tests/fixtures/rust/src/sample_use.rs",
+                "types": "cognee/tests/fixtures/rust/src/sample_types.rs",
+                "impl": "cognee/tests/fixtures/rust/src/sample_impl.rs",
+                "complex": "cognee/tests/fixtures/rust/src/sample_complex.rs",
+            }
 
         for name, path in self.test_files.items():
             if not os.path.exists(path):
