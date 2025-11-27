@@ -1,6 +1,6 @@
 """
-Phase 1 Enhancement Tests for RustProcessor
-Tests for new features: modules, constants, statics, attributes, enhanced use statements
+Enhanced Feature Tests for RustProcessor
+Tests for enhanced features: modules, constants, statics, attributes, enhanced use statements
 """
 
 import pytest
@@ -11,8 +11,8 @@ from cognee.tasks.repo_processor.language_processors import RustProcessor
 from cognee.shared.CodeGraphEntities import ImportStatement, ClassDefinition
 
 
-class TestRustProcessorPhase1Enhancements:
-    """Test Phase 1 enhancements to RustProcessor."""
+class TestRustProcessorEnhanced:
+    """Test enhanced features for RustProcessor."""
 
     def setup_method(self):
         """Set up test fixtures."""
@@ -306,13 +306,13 @@ class TestRustProcessorPhase1Enhancements:
 
     # Test Integration with Real Rust Files
     @patch('cognee.tasks.repo_processor.language_processors.RustProcessor._get_rust_parser')
-    def test_phase1_enhancements_with_real_file(self, mock_parser):
-        """Test Phase 1 enhancements with real Rust file content."""
+    def test_enhanced_features_with_real_file(self, mock_parser):
+        """Test enhanced features with real Rust file content."""
         # Mock parser
         parser_mock = Mock()
         mock_parser.return_value = parser_mock
         
-        # Create AST for a simple Rust file with Phase 1 features
+        # Create AST for a simple Rust file with enhanced features
         rust_code = b"""
         mod my_module {
             const MODULE_CONST: &str = "module constant";
@@ -347,8 +347,8 @@ class TestRustProcessorPhase1Enhancements:
         assert hasattr(processor, 'extract_attributes')
         assert hasattr(processor, 'extract_enhanced_use_statements')
 
-    def test_phase1_backwards_compatibility(self):
-        """Test that Phase 1 enhancements don't break existing functionality."""
+    def test_enhanced_features_backwards_compatibility(self):
+        """Test that enhanced features don't break existing functionality."""
         processor = RustProcessor()
         
         # Test that existing methods still work
@@ -364,8 +364,8 @@ class TestRustProcessorPhase1Enhancements:
         # Test that language is still set correctly
         assert processor.language == "rust"
 
-    def test_phase1_no_mcp_changes_required(self):
-        """Test that Phase 1 enhancements use existing MCP models."""
+    def test_enhanced_features_use_existing_models(self):
+        """Test that enhanced features use existing MCP models."""
         processor = RustProcessor()
         
         # Create mock nodes to test return types
