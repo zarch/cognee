@@ -203,34 +203,16 @@ async def get_repo_file_dependencies(
     ]
 
     # Import dependency extractors for each language (Python for now, extend later)
-    from cognee.tasks.repo_processor.get_local_dependencies import get_local_script_dependencies
+    from cognee.tasks.repo_processor.get_local_dependencies import get_local_script_dependencies, get_language_specific_dependencies
     import aiofiles
-    # TODO: Add other language extractors here
 
     for start_range, end_range in chunk_ranges:
         tasks = []
         for file_path, lang in source_code_files[start_range : end_range + 1]:
-            # For now, only Python is supported; extend with other languages
-            if lang == "python":
-                tasks.append(
-                    get_local_script_dependencies(repo_path, file_path, detailed_extraction)
-                )
-            else:
-                # Placeholder: create a minimal CodeFile for other languages
-                async def make_codefile_stub(file_path=file_path, lang=lang):
-                    async with aiofiles.open(
-                        file_path, "r", encoding="utf-8", errors="replace"
-                    ) as f:
-                        source = await f.read()
-                    return CodeFile(
-                        id=uuid5(NAMESPACE_OID, file_path),
-                        name=os.path.relpath(file_path, repo_path),
-                        file_path=file_path,
-                        language=lang,
-                        source_code=source,
-                    )
-
-                tasks.append(make_codefile_stub())
+            # Use language-specific processing for all languages
+            tasks.append(
+                get_language_specific_dependencies(repo_path, file_path, lang, detailed_extraction)
+            )
 
         results: list[CodeFile] = await asyncio.gather(*tasks)
 
