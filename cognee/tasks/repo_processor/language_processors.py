@@ -1943,6 +1943,511 @@ class JavascriptProcessor(LanguageProcessor):
         return children
 
 
+class TypeScriptProcessor(JavascriptProcessor):
+    """Processor for TypeScript language code with type-aware analysis."""
+
+    # Override language
+    def __init__(self):
+        super().__init__()
+        self.language = "typescript"
+        self._language_parser = None
+        self._typescript_language = None
+
+    # TypeScript-specific node types based on tree-sitter-typescript grammar
+    IMPORT_NODE_TYPES = [
+        "import_statement", "export_statement", "import_declaration",
+        "require", "call_expression", "variable_declaration",
+        "import_alias_specifier", "namespace_import", "named_imports",
+        "type_import", "default_type_import"  # TypeScript-specific type imports
+    ]
+    FUNCTION_NODE_TYPES = [
+        "function_declaration", "function_expression", "arrow_function",
+        "method_definition", "generator_function", "async_function",
+        "method_signature", "call_signature", "construct_signature"
+    ]
+    CLASS_NODE_TYPES = [
+        "class_declaration", "class_expression", "export_statement",
+        "interface_declaration", "type_alias_declaration", "enum_declaration"
+    ]
+    
+    # TypeScript-specific node types
+    INTERFACE_NODE_TYPES = [
+        "interface_declaration", "interface_body", "property_signature",
+        "method_signature", "index_signature", "call_signature",
+        "construct_signature", "type_parameter", "type_predicate"
+    ]
+    ENUM_NODE_TYPES = [
+        "enum_declaration", "enum_body", "enum_member"
+    ]
+    TYPE_NODE_TYPES = [
+        "type_alias_declaration", "type_annotation", "type_identifier",
+        "type_argument", "type_parameters", "type_parameter_list",
+        "union_type", "intersection_type", "tuple_type", "array_type",
+        "generic_type", "mapped_type", "conditional_type", "infer_type"
+    ]
+    NAMESPACE_NODE_TYPES = [
+        "namespace_declaration", "module_declaration", "ambient_declaration",
+        "global_declaration", "internal_module", "external_module"
+    ]
+    DECORATOR_NODE_TYPES = [
+        "decorator", "decorator_list", "call_expression"  # Enhanced for TypeScript decorators
+    ]
+    
+    # Additional TypeScript constructs
+    ABSTRACT_NODE_TYPES = [
+        "abstract_class_declaration", "abstract_method_signature"
+    ]
+    GENERIC_NODE_TYPES = [
+        "type_parameters", "type_argument_list", "type_constraint"
+    ]
+
+    def _get_typescript_parser(self):
+        """Lazy initialization of TypeScript tree-sitter parser."""
+        try:
+            from tree_sitter_language_pack import get_language, get_parser
+
+            if self._language_parser is None:
+                # Try to get TypeScript parser, fallback to JavaScript if needed
+                try:
+                    self._typescript_language = get_language("typescript")
+                    self._language_parser = get_parser("typescript")
+                except ImportError:
+                    # Fallback to JavaScript parser for TypeScript
+                    self._typescript_language = get_language("javascript")
+                    self._language_parser = get_parser("javascript")
+                
+                # Set the language explicitly for compatibility with tests
+                self._language_parser.set_language(self._typescript_language)
+
+            return self._language_parser
+        except ImportError:
+            logger.debug(
+                "Tree-sitter TypeScript language pack not available, falling back to JavaScript parsing"
+            )
+            return self._get_javascript_parser()
+
+    def extract_imports(
+        self, node: Node, file_path: str, source_code: bytes
+    ) -> List[ImportStatement]:
+        """Extract TypeScript import statements (including type imports)."""
+        imports = []
+
+        if node.type in self.IMPORT_NODE_TYPES:
+            try:
+                node_text = self.get_node_text(node, source_code)
+
+                # Handle TypeScript-specific type imports
+                if "import type" in node_text:
+                    import_path = self._extract_import_path(node_text)
+                    import_names = self._extract_type_import_names(node_text)
+                    
+                    # For basic method, just take the first type name
+                    if import_names and import_path:
+                        import_name = import_names[0]
+                        import_stmt = ImportStatement(
+                            name=f"type_{import_name}",
+                            module=import_path,
+                            start_point=node.start_point,
+                            end_point=node.end_point,
+                            file_path=file_path,
+                            source_code=source_code[node.start_byte : node.end_byte],
+                        )
+                        imports.append(import_stmt)
+
+                # Handle regular TypeScript imports (inherit from JavaScript)
+                elif any(keyword in node_text for keyword in ["import", "require", "export"]):
+                    # Use parent class method for regular imports
+                    imports.extend(super().extract_imports(node, file_path, source_code))
+
+            except Exception as e:
+                logger.debug(f"Error parsing TypeScript import: {e}")
+
+        # Recursively check children
+        for child in node.children:
+            imports.extend(self.extract_imports(child, file_path, source_code))
+
+        return imports
+
+    def extract_functions(
+        self, node: Node, file_path: str, source_code: bytes
+    ) -> List[FunctionDefinition]:
+        """Extract TypeScript function definitions with type annotations."""
+        functions = []
+
+        if node.type in self.FUNCTION_NODE_TYPES:
+            try:
+                # Use parent class method as base
+                functions.extend(super().extract_functions(node, file_path, source_code))
+                
+                # Add TypeScript-specific function signatures
+                if node.type in ["method_signature", "call_signature", "construct_signature"]:
+                    func_name = self._extract_function_signature_name(node, source_code)
+                    
+                    function_def = FunctionDefinition(
+                        name=func_name,
+                        start_point=node.start_point,
+                        end_point=node.end_point,
+                        file_path=file_path,
+                        source_code=source_code[node.start_byte : node.end_byte],
+                    )
+                    functions.append(function_def)
+
+            except Exception as e:
+                logger.debug(f"Error parsing TypeScript function: {e}")
+
+        # Recursively check children
+        for child in node.children:
+            functions.extend(self.extract_functions(child, file_path, source_code))
+
+        return functions
+
+    def extract_classes(
+        self, node: Node, file_path: str, source_code: bytes
+    ) -> List[ClassDefinition]:
+        """Extract TypeScript classes, interfaces, and type declarations."""
+        classes = []
+
+        if node.type in self.CLASS_NODE_TYPES:
+            try:
+                # Use parent class method for regular classes
+                if node.type in ["class_declaration", "class_expression"]:
+                    classes.extend(super().extract_classes(node, file_path, source_code))
+                
+                # Handle TypeScript-specific constructs
+                elif node.type == "interface_declaration":
+                    interface_name = self._extract_interface_name(node, source_code)
+                    
+                    class_def = ClassDefinition(
+                        name=f"interface_{interface_name}",
+                        start_point=node.start_point,
+                        end_point=node.end_point,
+                        file_path=file_path,
+                        source_code=source_code[node.start_byte : node.end_byte],
+                    )
+                    classes.append(class_def)
+                
+                elif node.type == "type_alias_declaration":
+                    type_name = self._extract_type_alias_name(node, source_code)
+                    
+                    class_def = ClassDefinition(
+                        name=f"type_{type_name}",
+                        start_point=node.start_point,
+                        end_point=node.end_point,
+                        file_path=file_path,
+                        source_code=source_code[node.start_byte : node.end_byte],
+                    )
+                    classes.append(class_def)
+                
+                elif node.type == "enum_declaration":
+                    enum_name = self._extract_enum_name(node, source_code)
+                    
+                    class_def = ClassDefinition(
+                        name=f"enum_{enum_name}",
+                        start_point=node.start_point,
+                        end_point=node.end_point,
+                        file_path=file_path,
+                        source_code=source_code[node.start_byte : node.end_byte],
+                    )
+                    classes.append(class_def)
+
+            except Exception as e:
+                logger.debug(f"Error parsing TypeScript class/type: {e}")
+
+        # Recursively check children
+        for child in node.children:
+            classes.extend(self.extract_classes(child, file_path, source_code))
+
+        return classes
+
+    # TypeScript-specific extraction methods
+    
+    def extract_interfaces(self, node: Node, file_path: str, source_code: bytes) -> List[ClassDefinition]:
+        """Extract TypeScript interface declarations."""
+        interfaces = []
+
+        if node.type in self.INTERFACE_NODE_TYPES:
+            try:
+                if node.type == "interface_declaration":
+                    interface_name = self._extract_interface_name(node, source_code)
+                    
+                    interface_def = ClassDefinition(
+                        name=f"interface_{interface_name}",
+                        start_point=node.start_point,
+                        end_point=node.end_point,
+                        file_path=file_path,
+                        source_code=source_code[node.start_byte : node.end_byte],
+                    )
+                    interfaces.append(interface_def)
+
+            except Exception as e:
+                logger.debug(f"Error parsing TypeScript interface: {e}")
+
+        # Recursively check children
+        for child in node.children:
+            interfaces.extend(self.extract_interfaces(child, file_path, source_code))
+
+        return interfaces
+
+    def extract_enums(self, node: Node, file_path: str, source_code: bytes) -> List[ClassDefinition]:
+        """Extract TypeScript enum declarations."""
+        enums = []
+
+        if node.type in self.ENUM_NODE_TYPES:
+            try:
+                if node.type == "enum_declaration":
+                    enum_name = self._extract_enum_name(node, source_code)
+                    
+                    enum_def = ClassDefinition(
+                        name=f"enum_{enum_name}",
+                        start_point=node.start_point,
+                        end_point=node.end_point,
+                        file_path=file_path,
+                        source_code=source_code[node.start_byte : node.end_byte],
+                    )
+                    enums.append(enum_def)
+
+            except Exception as e:
+                logger.debug(f"Error parsing TypeScript enum: {e}")
+
+        # Recursively check children
+        for child in node.children:
+            enums.extend(self.extract_enums(child, file_path, source_code))
+
+        return enums
+
+    def extract_type_aliases(self, node: Node, file_path: str, source_code: bytes) -> List[ClassDefinition]:
+        """Extract TypeScript type alias declarations."""
+        type_aliases = []
+
+        if node.type in self.TYPE_NODE_TYPES:
+            try:
+                if node.type == "type_alias_declaration":
+                    type_name = self._extract_type_alias_name(node, source_code)
+                    
+                    type_def = ClassDefinition(
+                        name=f"type_{type_name}",
+                        start_point=node.start_point,
+                        end_point=node.end_point,
+                        file_path=file_path,
+                        source_code=source_code[node.start_byte : node.end_byte],
+                    )
+                    type_aliases.append(type_def)
+
+            except Exception as e:
+                logger.debug(f"Error parsing TypeScript type alias: {e}")
+
+        # Recursively check children
+        for child in node.children:
+            type_aliases.extend(self.extract_type_aliases(child, file_path, source_code))
+
+        return type_aliases
+
+    def extract_namespaces(self, node: Node, file_path: str, source_code: bytes) -> List[ClassDefinition]:
+        """Extract TypeScript namespace/module declarations."""
+        namespaces = []
+
+        if node.type in self.NAMESPACE_NODE_TYPES:
+            try:
+                namespace_name = self._extract_namespace_name(node, source_code)
+                
+                namespace_def = ClassDefinition(
+                    name=f"namespace_{namespace_name}",
+                    start_point=node.start_point,
+                    end_point=node.end_point,
+                    file_path=file_path,
+                    source_code=source_code[node.start_byte : node.end_byte],
+                )
+                namespaces.append(namespace_def)
+
+            except Exception as e:
+                logger.debug(f"Error parsing TypeScript namespace: {e}")
+
+        # Recursively check children
+        for child in node.children:
+            namespaces.extend(self.extract_namespaces(child, file_path, source_code))
+
+        return namespaces
+
+    def extract_generics(self, node: Node, file_path: str, source_code: bytes) -> List[ImportStatement]:
+        """Extract TypeScript generic type parameters."""
+        generics = []
+
+        if node.type in self.GENERIC_NODE_TYPES:
+            try:
+                generic_names = self._extract_generic_type_names(node, source_code)
+                
+                for generic_name in generic_names:
+                    generic_def = ImportStatement(
+                        name=f"generic_{generic_name}",
+                        module="type_parameter",
+                        start_point=node.start_point,
+                        end_point=node.end_point,
+                        file_path=file_path,
+                        source_code=source_code[node.start_byte : node.end_byte],
+                    )
+                    generics.append(generic_def)
+
+            except Exception as e:
+                logger.debug(f"Error parsing TypeScript generic: {e}")
+
+        # Recursively check children
+        for child in node.children:
+            generics.extend(self.extract_generics(child, file_path, source_code))
+
+        return generics
+
+    def extract_decorators(self, node: Node, file_path: str, source_code: bytes) -> List[ImportStatement]:
+        """Extract TypeScript decorators with type context."""
+        decorators = []
+
+        if node.type in self.DECORATOR_NODE_TYPES:
+            try:
+                # Use parent class method for basic decorator extraction
+                decorators.extend(super().extract_decorators(node, file_path, source_code))
+
+            except Exception as e:
+                logger.debug(f"Error parsing TypeScript decorator: {e}")
+
+        # Recursively check children
+        for child in node.children:
+            decorators.extend(self.extract_decorators(child, file_path, source_code))
+
+        return decorators
+
+    # Enhanced methods using parent class functionality
+    
+    def extract_enhanced_imports(self, node: Node, file_path: str, source_code: bytes) -> List[ImportStatement]:
+        """Enhanced TypeScript import analysis with type imports."""
+        imports = []
+
+        if node.type in self.IMPORT_NODE_TYPES:
+            try:
+                node_text = self.get_node_text(node, source_code)
+
+                # Handle type imports
+                if "import type" in node_text:
+                    import_path = self._extract_import_path(node_text)
+                    import_names = self._extract_type_import_names(node_text)
+                    
+                    for import_name in import_names:
+                        if import_name and import_path:
+                            import_stmt = ImportStatement(
+                                name=f"type_{import_name}",
+                                module=import_path,
+                                start_point=node.start_point,
+                                end_point=node.end_point,
+                                file_path=file_path,
+                                source_code=source_code[node.start_byte : node.end_byte],
+                            )
+                            imports.append(import_stmt)
+
+                # Use parent class for regular imports
+                else:
+                    imports.extend(super().extract_enhanced_imports(node, file_path, source_code))
+
+            except Exception as e:
+                logger.debug(f"Error parsing enhanced TypeScript import: {e}")
+
+        # Recursively check children
+        for child in node.children:
+            imports.extend(self.extract_enhanced_imports(child, file_path, source_code))
+
+        return imports
+
+    # Helper methods for TypeScript-specific extraction
+    
+    def _extract_type_import_name(self, import_text: str) -> str:
+        """Extract name from 'import type' statement."""
+        import re
+        
+        # Match: import type { Name } from 'module'
+        match = re.search(r'import\s+type\s*\{[^}]*\}\s+from\s+[\'"]([^\'"]+)[\'"]', import_text)
+        if match:
+            module_path = match.group(1)
+            return module_path.split('/')[-1].split('.')[0]
+        
+        # Match: import type Name from 'module'
+        match = re.search(r'import\s+type\s+(\w+)\s+from\s+[\'"]([^\'"]+)[\'"]', import_text)
+        if match:
+            return match.group(1)
+        
+        return "type_import"
+
+    def _extract_type_import_names(self, import_text: str) -> List[str]:
+        """Extract multiple names from 'import type' statement."""
+        import re
+        
+        # Match: import type { Name1, Name2, Name3 } from 'module'
+        match = re.search(r'import\s+type\s*\{([^}]+)\}', import_text)
+        if match:
+            imports_text = match.group(1)
+            # Split by comma and clean up
+            names = [name.strip() for name in imports_text.split(',')]
+            return [name for name in names if name]
+        
+        # Match: import type Name from 'module'
+        match = re.search(r'import\s+type\s+(\w+)\s+from', import_text)
+        if match:
+            return [match.group(1)]
+        
+        return []
+
+    def _extract_interface_name(self, node: Node, source_code: bytes) -> str:
+        """Extract interface name from node."""
+        # Look for type_identifier child
+        for child in node.children:
+            if child.type == "type_identifier":
+                return self.get_node_text(child, source_code)
+        return "interface"
+
+    def _extract_type_alias_name(self, node: Node, source_code: bytes) -> str:
+        """Extract type alias name from node."""
+        # Look for type_identifier child
+        for child in node.children:
+            if child.type == "type_identifier":
+                return self.get_node_text(child, source_code)
+        return "type_alias"
+
+    def _extract_enum_name(self, node: Node, source_code: bytes) -> str:
+        """Extract enum name from node."""
+        # Look for identifier child
+        for child in node.children:
+            if child.type == "identifier":
+                return self.get_node_text(child, source_code)
+        return "enum"
+
+    def _extract_namespace_name(self, node: Node, source_code: bytes) -> str:
+        """Extract namespace name from node."""
+        # Look for identifier child
+        for child in node.children:
+            if child.type == "identifier":
+                return self.get_node_text(child, source_code)
+        return "namespace"
+
+    def _extract_function_signature_name(self, node: Node, source_code: bytes) -> str:
+        """Extract function signature name from node."""
+        # Look for property_identifier child
+        for child in node.children:
+            if child.type == "property_identifier":
+                return self.get_node_text(child, source_code)
+        return "function_signature"
+
+    def _extract_generic_type_names(self, node: Node, source_code: bytes) -> List[str]:
+        """Extract generic type parameter names from node."""
+        names = []
+        
+        for child in node.children:
+            if child.type == "type_identifier":
+                names.append(self.get_node_text(child, source_code))
+        
+        return names
+
+    # Override parent methods to use TypeScript parser
+    def _get_javascript_parser(self):
+        """Override to use TypeScript parser."""
+        return self._get_typescript_parser()
+
+
 class GenericProcessor(LanguageProcessor):
     """Fallback processor for languages that don't have specific processors yet."""
 
@@ -2054,6 +2559,12 @@ class LanguageProcessorRegistry:
                 cls.processors["javascript"] = processor
                 cls.processors["js"] = processor
                 return processor
+            case "typescript" | "ts":
+                # For TS, always use the same instance regardless of alias
+                processor = TypeScriptProcessor()
+                cls.processors["typescript"] = processor
+                cls.processors["ts"] = processor
+                return processor
             case _:
                 # Fallback to generic processor for unsupported languages
                 processor = GenericProcessor(language)
@@ -2068,7 +2579,7 @@ class LanguageProcessorRegistry:
     @classmethod
     def get_supported_languages(cls) -> List[str]:
         """Get list of languages with specific processors."""
-        return ["go", "rust", "javascript", "js"]
+        return ["go", "rust", "javascript", "js", "typescript", "ts"]
 
 
 if __name__ == "__main__":
