@@ -18,15 +18,15 @@ class TestRustProcessorPhase1Enhancements:
         """Set up test fixtures."""
         self.processor = RustProcessor()
 
-    def create_mock_node(self, node_type: str, text: str = "", children=None):
+    def create_mock_node(self, node_type: str, text: str = "", children=None, start_byte=0, end_byte=None):
         """Create a mock tree-sitter node."""
         text_bytes = text.encode()
         mock_node = Mock(spec=Node)
         mock_node.type = node_type
-        mock_node.start_point = (0, 0)
-        mock_node.end_point = (0, len(text))
-        mock_node.start_byte = 0
-        mock_node.end_byte = len(text_bytes)
+        mock_node.start_point = (0, start_byte)
+        mock_node.end_point = (0, end_byte if end_byte is not None else len(text) + start_byte)
+        mock_node.start_byte = start_byte
+        mock_node.end_byte = end_byte if end_byte is not None else len(text_bytes) + start_byte
         mock_node.children = children or []
         return mock_node
 
@@ -34,7 +34,8 @@ class TestRustProcessorPhase1Enhancements:
     def test_extract_modules_mod_item(self):
         """Test extraction of module definitions."""
         mock_node = self.create_mock_node("mod_item", "mod my_module { }")
-        identifier = self.create_mock_node("identifier", "my_module")
+        # The identifier "my_module" starts at byte 4 and ends at byte 13 in the source code
+        identifier = self.create_mock_node("identifier", "my_module", start_byte=4, end_byte=13)
         mock_node.children = [identifier]
         
         source_code = b"mod my_module { }"
@@ -50,7 +51,8 @@ class TestRustProcessorPhase1Enhancements:
     def test_extract_modules_mod_declaration(self):
         """Test extraction of module declarations."""
         mock_node = self.create_mock_node("mod_declaration", "mod external_module;")
-        identifier = self.create_mock_node("identifier", "external_module")
+        # The identifier "external_module" starts at byte 4 and ends at byte 19 in the source code
+        identifier = self.create_mock_node("identifier", "external_module", start_byte=4, end_byte=19)
         mock_node.children = [identifier]
         
         source_code = b"mod external_module;"
@@ -77,7 +79,8 @@ class TestRustProcessorPhase1Enhancements:
     def test_extract_constants_const_item(self):
         """Test extraction of const items."""
         mock_node = self.create_mock_node("const_item", "const MAX_SIZE: usize = 100;")
-        identifier = self.create_mock_node("identifier", "MAX_SIZE")
+        # The identifier "MAX_SIZE" starts at byte 6 and ends at byte 14 in the source code
+        identifier = self.create_mock_node("identifier", "MAX_SIZE", start_byte=6, end_byte=14)
         mock_node.children = [identifier]
         
         source_code = b"const MAX_SIZE: usize = 100;"
@@ -106,7 +109,8 @@ class TestRustProcessorPhase1Enhancements:
     def test_extract_statics_static_item(self):
         """Test extraction of static items."""
         mock_node = self.create_mock_node("static_item", "static mut GLOBAL_VAR: String = String::new();")
-        identifier = self.create_mock_node("identifier", "GLOBAL_VAR")
+        # The identifier "GLOBAL_VAR" starts at byte 11 and ends at byte 21 in the source code
+        identifier = self.create_mock_node("identifier", "GLOBAL_VAR", start_byte=11, end_byte=21)
         mock_node.children = [identifier]
         
         source_code = b"static mut GLOBAL_VAR: String = String::new();"
