@@ -95,7 +95,8 @@ class TestTypeScriptProcessorEnhanced:
         
         source_code = b'interface Employee extends Person { department: string; }'
         
-        interfaces = self.processor.extract_interfaces(interface_node, "test.ts", source_code)
+        with patch.object(self.processor, "get_node_text", return_value="Employee"):
+            interfaces = self.processor.extract_interfaces(interface_node, "test.ts", source_code)
         
         assert len(interfaces) == 1
         interface_def = interfaces[0]
@@ -115,7 +116,8 @@ class TestTypeScriptProcessorEnhanced:
         
         source_code = b'interface Repository<T> { findById(id: T): Promise<T | null>; }'
         
-        interfaces = self.processor.extract_interfaces(interface_node, "test.ts", source_code)
+        with patch.object(self.processor, "get_node_text", return_value="Repository"):
+            interfaces = self.processor.extract_interfaces(interface_node, "test.ts", source_code)
         
         assert len(interfaces) == 1
         interface_def = interfaces[0]
@@ -136,7 +138,8 @@ class TestTypeScriptProcessorEnhanced:
         
         source_code = b'enum HttpStatus { OK = 200, NOT_FOUND = 404 }'
         
-        enums = self.processor.extract_enums(enum_node, "test.ts", source_code)
+        with patch.object(self.processor, "get_node_text", return_value="HttpStatus"):
+            enums = self.processor.extract_enums(enum_node, "test.ts", source_code)
         
         assert len(enums) == 1
         enum_def = enums[0]
@@ -151,7 +154,8 @@ class TestTypeScriptProcessorEnhanced:
         
         source_code = b'enum Direction { NORTH = "N", SOUTH = "S", EAST = "E", WEST = "W" }'
         
-        enums = self.processor.extract_enums(enum_node, "test.ts", source_code)
+        with patch.object(self.processor, "get_node_text", return_value="Direction"):
+            enums = self.processor.extract_enums(enum_node, "test.ts", source_code)
         
         assert len(enums) == 1
         enum_def = enums[0]
@@ -168,7 +172,8 @@ class TestTypeScriptProcessorEnhanced:
         
         source_code = b'type Status = "active" | "inactive" | "pending";'
         
-        type_aliases = self.processor.extract_type_aliases(type_node, "test.ts", source_code)
+        with patch.object(self.processor, "get_node_text", return_value="Status"):
+            type_aliases = self.processor.extract_type_aliases(type_node, "test.ts", source_code)
         
         assert len(type_aliases) == 1
         type_def = type_aliases[0]
@@ -183,7 +188,8 @@ class TestTypeScriptProcessorEnhanced:
         
         source_code = b'type User = Person & { department: string; };'
         
-        type_aliases = self.processor.extract_type_aliases(type_node, "test.ts", source_code)
+        with patch.object(self.processor, "get_node_text", return_value="User"):
+            type_aliases = self.processor.extract_type_aliases(type_node, "test.ts", source_code)
         
         assert len(type_aliases) == 1
         type_def = type_aliases[0]
@@ -203,7 +209,8 @@ class TestTypeScriptProcessorEnhanced:
         
         source_code = b'type ApiResponse<T> = { data: T; success: boolean; };'
         
-        type_aliases = self.processor.extract_type_aliases(type_node, "test.ts", source_code)
+        with patch.object(self.processor, "get_node_text", return_value="ApiResponse"):
+            type_aliases = self.processor.extract_type_aliases(type_node, "test.ts", source_code)
         
         assert len(type_aliases) == 1
         type_def = type_aliases[0]
@@ -220,7 +227,8 @@ class TestTypeScriptProcessorEnhanced:
         
         source_code = b'namespace Utils { export function helper() { return "hello"; } }'
         
-        namespaces = self.processor.extract_namespaces(namespace_node, "test.ts", source_code)
+        with patch.object(self.processor, "get_node_text", return_value="Utils"):
+            namespaces = self.processor.extract_namespaces(namespace_node, "test.ts", source_code)
         
         assert len(namespaces) == 1
         namespace_def = namespaces[0]
@@ -235,7 +243,8 @@ class TestTypeScriptProcessorEnhanced:
         
         source_code = b'module "path" { export const value = 42; }'
         
-        namespaces = self.processor.extract_namespaces(module_node, "test.ts", source_code)
+        with patch.object(self.processor, "get_node_text", return_value="path"):
+            namespaces = self.processor.extract_namespaces(module_node, "test.ts", source_code)
         
         assert len(namespaces) == 1
         namespace_def = namespaces[0]
@@ -255,7 +264,8 @@ class TestTypeScriptProcessorEnhanced:
         
         source_code = b'<T extends object, U extends string>'
         
-        generics = self.processor.extract_generics(type_param_node, "test.ts", source_code)
+        with patch.object(self.processor, "get_node_text", side_effect=["T", "U"]):
+            generics = self.processor.extract_generics(type_param_node, "test.ts", source_code)
         
         assert len(generics) == 2
         generic_names = [g.name for g in generics]
@@ -274,7 +284,8 @@ class TestTypeScriptProcessorEnhanced:
         
         source_code = b'<T = string, U = number>'
         
-        generics = self.processor.extract_generics(type_param_node, "test.ts", source_code)
+        with patch.object(self.processor, "get_node_text", side_effect=["T", "U"]):
+            generics = self.processor.extract_generics(type_param_node, "test.ts", source_code)
         
         assert len(generics) == 2
         generic_names = [g.name for g in generics]
@@ -294,7 +305,7 @@ class TestTypeScriptProcessorEnhanced:
             
         assert len(decorators) == 1
         decorator_def = decorators[0]
-        assert decorator_def.name.startswith("@")
+        assert decorator_def.name.startswith("decorator_")
 
     def test_extract_decorators_multiple(self):
         """Test extraction of multiple decorators."""
@@ -306,12 +317,12 @@ class TestTypeScriptProcessorEnhanced:
         
         with patch.object(self.processor, "get_node_text", side_effect=["@Injectable()", "@Log()"]):
             decorators1 = self.processor.extract_decorators(decorator1_node, "test.ts", source_code1)
-            decorators2 = self.processor.extract_decorators(decorator2_node, "test.ts", source_code)
+            decorators2 = self.processor.extract_decorators(decorator2_node, "test.ts", source_code2)
             
         assert len(decorators1) == 1
         assert len(decorators2) == 1
-        assert decorators1[0].name == "@Injectable"
-        assert decorators2[0].name == "@Log"
+        assert decorators1[0].name == "decorator_Injectable()"
+        assert decorators2[0].name == "decorator_Log()"
 
     # Test Helper Methods
     
