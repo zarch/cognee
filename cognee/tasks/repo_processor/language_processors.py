@@ -63,7 +63,11 @@ class GoProcessor(LanguageProcessor):
     FUNCTION_NODE_TYPES = ["function_declaration", "method_declaration"]
     CLASS_NODE_TYPES = ["type_declaration", "struct_type", "interface_type", "type_spec"]
     PACKAGE_NODE_TYPES = ["package_clause"]
-    VAR_NODE_TYPES = ["var_declaration", "const_declaration"]
+    VAR_NODE_TYPES = ["var_declaration", "var_spec", "const_declaration"]
+    
+    # Additional node types for enhanced Go parsing
+    CONST_NODE_TYPES = ["const_declaration", "const_spec"]
+    STRUCT_TAG_NODE_TYPES = ["field_tag", "raw_string_literal", "interpreted_string_literal"]
 
     def __init__(self):
         super().__init__("go")
@@ -288,6 +292,296 @@ class GoProcessor(LanguageProcessor):
             if found:
                 return found
         return None
+
+    # Enhanced feature methods for GoProcessor
+    
+    def extract_packages(self, node: Node, file_path: str, source_code: bytes) -> List[ClassDefinition]:
+        """Extract Go package declarations using ClassDefinition model."""
+        packages = []
+
+        if node.type in self.PACKAGE_NODE_TYPES:
+            try:
+                package_name = "anonymous"
+                
+                # Extract package name
+                package_name_node = self._find_child_by_type(node, "package_identifier")
+                if package_name_node:
+                    package_name = self.get_node_text(package_name_node, source_code)
+
+                # Use ClassDefinition to represent packages (no MCP changes required)
+                package_def = ClassDefinition(
+                    name=f"package_{package_name}",
+                    start_point=node.start_point,
+                    end_point=node.end_point,
+                    file_path=file_path,
+                    source_code=source_code[node.start_byte : node.end_byte],
+                )
+                packages.append(package_def)
+
+            except Exception as e:
+                logger.debug(f"Error parsing Go package: {e}")
+
+        # Recursively check children
+        for child in node.children:
+            packages.extend(self.extract_packages(child, file_path, source_code))
+
+        return packages
+
+    def extract_constants(self, node: Node, file_path: str, source_code: bytes) -> List[ClassDefinition]:
+        """Extract Go const declarations using ClassDefinition model."""
+        constants = []
+
+        if node.type in self.CONST_NODE_TYPES:
+            try:
+                if node.type == "const_declaration":
+                    # Handle const declaration: const Name = value
+                    # Extract from const_spec children, but don't recurse into them to avoid duplicates
+                    const_spec = self._find_child_by_type(node, "const_spec")
+                    if const_spec:
+                        const_name_node = self._find_child_by_type(const_spec, "identifier")
+                        if const_name_node:
+                            const_name = self.get_node_text(const_name_node, source_code)
+
+                            const_def = ClassDefinition(
+                                name=f"const_{const_name}",
+                                start_point=node.start_point,
+                                end_point=node.end_point,
+                                file_path=file_path,
+                                source_code=source_code[node.start_byte : node.end_byte],
+                            )
+                            constants.append(const_def)
+                    
+                    # Process children that are not const_spec to avoid duplicates
+                    for child in node.children:
+                        if child.type != "const_spec":
+                            constants.extend(self.extract_constants(child, file_path, source_code))
+                    return constants
+                
+                elif node.type == "const_spec":
+                    # Direct const specification (for const blocks)
+                    const_name_node = self._find_child_by_type(node, "identifier")
+                    if const_name_node:
+                        const_name = self.get_node_text(const_name_node, source_code)
+
+                        const_def = ClassDefinition(
+                            name=f"const_{const_name}",
+                            start_point=node.start_point,
+                            end_point=node.end_point,
+                            file_path=file_path,
+                            source_code=source_code[node.start_byte : node.end_byte],
+                        )
+                        constants.append(const_def)
+
+            except Exception as e:
+                logger.debug(f"Error parsing Go const: {e}")
+
+        # Recursively check children (only if not already processed)
+        for child in node.children:
+            constants.extend(self.extract_constants(child, file_path, source_code))
+
+        return constants
+
+    def extract_variables(self, node: Node, file_path: str, source_code: bytes) -> List[ClassDefinition]:
+        """Extract Go var declarations using ClassDefinition model."""
+        variables = []
+
+        if node.type in self.VAR_NODE_TYPES:
+            try:
+                if node.type == "var_declaration":
+                    # Handle var declaration: var Name Type = value
+                    # Extract from var_spec children, but don't recurse into them to avoid duplicates
+                    var_spec = self._find_child_by_type(node, "var_spec")
+                    if var_spec:
+                        var_name_list = self._find_child_by_type(var_spec, "var_name_list")
+                        if var_name_list:
+                            # Extract individual variable names
+                            for child in var_name_list.children:
+                                if child.type == "identifier":
+                                    var_name = self.get_node_text(child, source_code)
+
+                                    var_def = ClassDefinition(
+                                        name=f"var_{var_name}",
+                                        start_point=child.start_point,
+                                        end_point=child.end_point,
+                                        file_path=file_path,
+                                        source_code=source_code[child.start_byte : child.end_byte],
+                                    )
+                                    variables.append(var_def)
+                    
+                    # Process children that are not var_spec to avoid duplicates
+                    for child in node.children:
+                        if child.type != "var_spec":
+                            variables.extend(self.extract_variables(child, file_path, source_code))
+                    return variables
+
+                elif node.type == "var_spec":
+                    # Direct var specification (for var blocks)
+                    var_name_list = self._find_child_by_type(node, "var_name_list")
+                    if var_name_list:
+                        # Extract individual variable names
+                        for child in var_name_list.children:
+                            if child.type == "identifier":
+                                var_name = self.get_node_text(child, source_code)
+
+                                var_def = ClassDefinition(
+                                    name=f"var_{var_name}",
+                                    start_point=child.start_point,
+                                    end_point=child.end_point,
+                                    file_path=file_path,
+                                    source_code=source_code[child.start_byte : child.end_byte],
+                                )
+                                variables.append(var_def)
+
+            except Exception as e:
+                logger.debug(f"Error parsing Go var: {e}")
+
+        # Recursively check children (only if not already processed)
+        for child in node.children:
+            variables.extend(self.extract_variables(child, file_path, source_code))
+
+        return variables
+
+    def extract_struct_tags(self, node: Node, file_path: str, source_code: bytes) -> List[ImportStatement]:
+        """Extract Go struct field tags using ImportStatement model."""
+        tags = []
+
+        if node.type == "field_declaration":
+            try:
+                # Look for struct field tags
+                tag_node = None
+                for child in node.children:
+                    if child.type in self.STRUCT_TAG_NODE_TYPES:
+                        tag_node = child
+                        break
+
+                if tag_node:
+                    tag_text = self.get_node_text(tag_node, source_code)
+                    
+                    # Get the field name for context
+                    field_name = "unknown"
+                    field_name_list = self._find_child_by_type(node, "field_name_list")
+                    if field_name_list:
+                        name_node = self._find_child_by_type(field_name_list, "identifier")
+                        if name_node:
+                            field_name = self.get_node_text(name_node, source_code)
+
+                    # Use ImportStatement to represent struct tags (no MCP changes required)
+                    tag_def = ImportStatement(
+                        name=f"tag_{field_name}",
+                        module=f"struct_tag:{tag_text}",
+                        start_point=tag_node.start_point,
+                        end_point=tag_node.end_point,
+                        file_path=file_path,
+                        source_code=source_code[tag_node.start_byte : tag_node.end_byte],
+                    )
+                    tags.append(tag_def)
+
+            except Exception as e:
+                logger.debug(f"Error parsing Go struct tag: {e}")
+
+        # Recursively check children
+        for child in node.children:
+            tags.extend(self.extract_struct_tags(child, file_path, source_code))
+
+        return tags
+
+    def extract_enhanced_imports(self, node: Node, file_path: str, source_code: bytes) -> List[ImportStatement]:
+        """Enhanced Go import analysis with support for complex patterns."""
+        imports = []
+
+        if node.type in self.IMPORT_NODE_TYPES:
+            try:
+                node_text = self.get_node_text(node, source_code)
+
+                if node.type == "import_declaration":
+                    # Enhanced parsing for import blocks and complex imports
+                    if '"' in node_text:
+                        import_path = self._extract_import_path_enhanced(node_text)
+                        alias = self._extract_import_alias_enhanced(node_text)
+
+                        if import_path:
+                            # Enhanced naming for different import types
+                            name = self._generate_import_name(import_path, alias)
+                            
+                            import_stmt = ImportStatement(
+                                name=name,
+                                module=import_path,
+                                start_point=node.start_point,
+                                end_point=node.end_point,
+                                file_path=file_path,
+                                source_code=source_code[node.start_byte : node.end_byte],
+                            )
+                            imports.append(import_stmt)
+
+                elif node.type == "import_spec":
+                    # Enhanced parsing for individual import specifications
+                    import_path = self._extract_import_path_enhanced(node_text)
+                    alias = self._extract_import_alias_enhanced(node_text)
+
+                    if import_path:
+                        name = self._generate_import_name(import_path, alias)
+                        
+                        import_stmt = ImportStatement(
+                            name=name,
+                            module=import_path,
+                            start_point=node.start_point,
+                            end_point=node.end_point,
+                            file_path=file_path,
+                            source_code=source_code[node.start_byte : node.end_byte],
+                        )
+                        imports.append(import_stmt)
+
+            except Exception as e:
+                logger.debug(f"Error parsing enhanced Go import: {e}")
+
+        # Recursively check children
+        for child in node.children:
+            imports.extend(self.extract_enhanced_imports(child, file_path, source_code))
+
+        return imports
+
+    def _extract_import_path_enhanced(self, import_text: str) -> str:
+        """Enhanced import path extraction with better validation."""
+        import re
+
+        # Remove comments and clean up
+        import_text = re.sub(r"//.*", "", import_text)
+        import_text = import_text.strip()
+
+        # Extract path between quotes
+        match = re.search(r'"([^"]+)"', import_text)
+        if match:
+            return match.group(1)
+        
+        return ""
+
+    def _extract_import_alias_enhanced(self, import_text: str) -> str:
+        """Enhanced import alias extraction."""
+        import_text = import_text.strip()
+
+        # Handle different import formats with better detection
+        if import_text.startswith("."):
+            return "."
+        elif import_text.startswith("_"):
+            return "_"
+        elif " " in import_text and not import_text.startswith('"'):
+            # Aliased import: alias "package"
+            parts = import_text.split()
+            if len(parts) >= 2 and parts[0] != "import":
+                return parts[0]
+
+        return ""
+
+    def _generate_import_name(self, import_path: str, alias: str) -> str:
+        """Generate appropriate name for Go imports."""
+        if alias == ".":
+            return f"dot_{import_path.split('/')[-1]}"
+        elif alias == "_":
+            return f"blank_{import_path.split('/')[-1]}"
+        elif alias:
+            return alias
+        else:
+            return import_path.split("/")[-1]
 
 
 class RustProcessor(LanguageProcessor):
