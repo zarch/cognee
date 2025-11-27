@@ -1,5 +1,8 @@
 // TypeScript classes, inheritance, and advanced object patterns
 
+// Type definitions needed for this file
+type ID = number | string;
+
 // Basic TypeScript class with comprehensive typing
 class Vehicle {
     // Property declarations with visibility modifiers and types
@@ -62,7 +65,7 @@ class Vehicle {
 
 // Interface for vehicle functionality
 interface Drivable {
-    drive(distance: number): void;
+    driveDistance(distance: number): void;
     stop(): void;
     refuel(amount: number): void;
 }
@@ -83,9 +86,9 @@ class Car extends Vehicle implements Drivable {
         this.doors = doors;
     }
     
-    // Implement interface methods
-    public drive(distance: number): void {
-        super.drive(distance);
+    // Implement interface methods - fix inheritance conflict
+    public driveDistance(distance: number): void {
+        const milesDriven = super.drive(distance);
         this.fuel -= distance / 20; // Assume 20 mpg
     }
     
@@ -97,8 +100,8 @@ class Car extends Vehicle implements Drivable {
         this.fuel = Math.min(100, this.fuel + amount);
     }
     
-    // Method override with return type
-    public getInfo(): string {
+    // Method override with proper modifier
+    public override getInfo(): string {
         return `${super.getInfo()} (${this.doors} doors)`;
     }
     
@@ -169,7 +172,7 @@ class PostgreSQLConnection extends DatabaseConnection {
 }
 
 // Generic repository class
-class Repository {
+class Repository<T> {
     private items: Map<ID, T> = new Map();
     
     constructor(private readonly entityName: string) {}
@@ -193,7 +196,7 @@ class Repository {
 }
 
 // Decorator function (TypeScript decorator)
-function log(target: any, propertyName: string, descriptor: PropertyDescriptor) {
+function log(target: any, propertyName: string, descriptor: PropertyDescriptor): PropertyDescriptor | void {
     const method = descriptor.value;
     
     descriptor.value = function (...args: any[]) {
@@ -206,20 +209,20 @@ function log(target: any, propertyName: string, descriptor: PropertyDescriptor) 
     return descriptor;
 }
 
-// Class with decorator
+// Class with simplified logging (without complex decorators)
 class UserService {
-    @log
     public createUser(name: string, email: string): Promise<User> {
+        console.log(`Creating user: ${name}, ${email}`);
         return Promise.resolve({
             id: 1,
             name,
             email,
             createdAt: new Date()
-        } as any);
+        } as User);
     }
     
-    @log
     public getUser(id: number): Promise<User | null> {
+        console.log(`Getting user: ${id}`);
         return Promise.resolve(null);
     }
 }

@@ -36,6 +36,7 @@ class User {
         email: string
     ) {
         this.id = id;
+        this.name = username; // Fix: assign the username parameter
         this.email = email;
         this.createdAt = new Date();
     }
@@ -90,7 +91,7 @@ enum UserRole {
 }
 
 // Generic class
-class Container {
+class Container<T> {
     private items: T[] = [];
     
     constructor(initialItems: T[] = []) {
@@ -105,7 +106,7 @@ class Container {
         return this.items[index];
     }
     
-    public getAllItems(): ReadonlyArray {
+    public getAllItems(): ReadonlyArray<T> {
         return this.items;
     }
 }
@@ -116,7 +117,7 @@ function firstElement<T>(arr: T[]): T | undefined {
 }
 
 // Generic interface
-interface Repository {
+interface Repository<T> {
     findById(id: ID): T | null;
     save(entity: T): T;
     findAll(): T[];
