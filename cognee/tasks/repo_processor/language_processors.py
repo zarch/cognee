@@ -2888,9 +2888,9 @@ if __name__ == "__main__":
     js_processor = LanguageProcessorRegistry.get_processor("javascript")
     print(f"JavaScript: {type(js_processor).__name__}")
 
-    # Test getting processor for unsupported language (should return GenericProcessor)
-    generic_processor = LanguageProcessorRegistry.get_processor("python")
-    print(f"Python (unsupported): {type(generic_processor).__name__}")
+    # Test getting Python processor (should return PythonProcessor)
+    python_processor = LanguageProcessorRegistry.get_processor("python")
+    print(f"Python: {type(python_processor).__name__}")
 
     print(
         f"Supported languages with processors: {LanguageProcessorRegistry.get_supported_languages()}"
