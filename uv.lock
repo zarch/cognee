@@ -991,7 +991,6 @@ codegraph = [
     { name = "fastembed", marker = "python_full_version < '3.13'" },
     { name = "transformers" },
     { name = "tree-sitter" },
-    { name = "tree-sitter-language-pack" },
     { name = "tree-sitter-python" },
 ]
 codegraph-multi = [
@@ -1198,7 +1197,6 @@ requires-dist = [
     { name = "transformers", marker = "extra == 'huggingface'", specifier = ">=4.46.3,<5" },
     { name = "transformers", marker = "extra == 'ollama'", specifier = ">=4.46.3,<5" },
     { name = "tree-sitter", marker = "extra == 'codegraph'", specifier = ">=0.24.0,<0.25" },
-    { name = "tree-sitter-language-pack", marker = "extra == 'codegraph'", specifier = ">=0.1.0" },
     { name = "tree-sitter-language-pack", marker = "extra == 'codegraph-multi'", specifier = ">=0.1.0" },
     { name = "tree-sitter-python", marker = "extra == 'codegraph'", specifier = ">=0.23.6,<0.24" },
     { name = "tweepy", marker = "extra == 'dev'", specifier = ">=4.14.0,<5.0.0" },
