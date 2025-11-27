@@ -24,6 +24,9 @@ from cognee.tasks.repo_processor.language_processors import (
 )
 from cognee.shared.CodeGraphEntities import ImportStatement, FunctionDefinition, ClassDefinition
 
+# Import utility functions for cross-platform path resolution
+from cognee.tests.unit.repo_processor.utils import get_fixture_path, get_fixture_file
+
 
 class TestJavascriptProcessor(unittest.TestCase):
     """Test cases for JavascriptProcessor class."""
@@ -404,10 +407,12 @@ class TestJavascriptProcessorIntegration(unittest.TestCase):
         """Set up test fixtures."""
         self.processor = JavascriptProcessor()
         
-        # Use relative path from current working directory for cleaner approach
-        # Tests run from /src/py/cognee/, so cognee/tests/fixtures/javascript is relative
-        from pathlib import Path
-        test_fixtures_dir = Path('cognee/tests/fixtures/javascript')
+        # Use utility function for cross-platform compatible path resolution
+        try:
+            test_fixtures_dir = get_fixture_path('javascript')
+        except FileNotFoundError as e:
+            print(f"Warning: {e}")
+            test_fixtures_dir = Path(__file__).resolve().parent.parent.parent / 'cognee' / 'tests' / 'fixtures' / 'javascript'
         
         self.test_files = {
             'basic': test_fixtures_dir / 'sample_basic.js',
