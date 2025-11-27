@@ -2,15 +2,15 @@
 
 // Regular imports
 #[allow(unused_imports)]
-use std::fmt::{self, Display};
-#[allow(unused_imports)]
 use serde::{Deserialize, Serialize};
+#[allow(unused_imports)]
+use std::fmt::{self, Display};
 
 // Aliased imports
 #[allow(unused_imports)]
-use std::path::Path as FilePath;
-#[allow(unused_imports)]
 use std::collections::HashSet as Set;
+#[allow(unused_imports)]
+use std::path::Path as FilePath;
 
 // Wildcard imports
 #[allow(unused_imports)]

@@ -18,11 +18,11 @@ impl Calculator {
     pub fn new() -> Self {
         Self { result: 0 }
     }
-    
+
     pub fn add(&mut self, value: i32) {
         self.result += value;
     }
-    
+
     pub fn get_result(&self) -> i32 {
         self.result
     }

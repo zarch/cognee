@@ -1,12 +1,12 @@
 // Complex Rust example combining multiple features
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, Read, Write};
-use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
 
-use crate::sample_types::{Cache};
 use crate::sample_basic::Calculator;
+use crate::sample_types::Cache;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
@@ -18,21 +18,21 @@ pub struct Config {
 
 impl Config {
     pub fn new(database_url: String, port: u16) -> Self {
-        Self { 
-            database_url, 
+        Self {
+            database_url,
             port,
             max_connections: 10,
             timeout_seconds: 30,
         }
     }
-    
+
     pub fn load_from_file(path: &str) -> io::Result<Self> {
         let mut file = File::open(path)?;
         let mut contents = String::new();
         file.read_to_string(&mut contents)?;
         Ok(serde_json::from_str(&contents)?)
     }
-    
+
     pub fn save_to_file(&self, path: &str) -> io::Result<()> {
         let contents = serde_json::to_string_pretty(self)?;
         let mut file = File::create(path)?;
@@ -92,12 +92,12 @@ impl Database for PostgreSQLDatabase {
         // In a real implementation, this would establish an actual connection
         Ok(())
     }
-    
+
     fn save_config(&self, config: &Config) -> Result<(), DatabaseError> {
         println!("Saving config to PostgreSQL: {:?}", config);
         Ok(())
     }
-    
+
     fn get_config(&self, id: u32) -> Result<Option<Config>, DatabaseError> {
         println!("Getting config {} from PostgreSQL", id);
         Ok(None)
@@ -117,18 +117,18 @@ impl<D: Database, C: Cache> ConfigService<D, C> {
             cache: Arc::new(Mutex::new(cache)),
         }
     }
-    
+
     pub fn save_and_cache(&self, config: &Config, id: u32) -> Result<(), DatabaseError> {
         let db = self.database.lock().unwrap();
         db.save_config(config)?;
-        
+
         let cache_key = format!("config:{}", id);
         let config_json = serde_json::to_string(config)?;
-        
+
         drop(db);
         let mut cache = self.cache.lock().unwrap();
         cache.set(&cache_key, config_json);
-        
+
         Ok(())
     }
 }
@@ -142,7 +142,7 @@ pub fn create_user_service() -> ConfigService<PostgreSQLDatabase, HashMap<String
 pub fn demo_main() {
     let config = Config::new("sqlite://app.db".to_string(), 5432);
     let service = create_user_service();
-    
+
     if let Err(e) = service.save_and_cache(&config, 1) {
         eprintln!("Error saving config: {}", e);
     }

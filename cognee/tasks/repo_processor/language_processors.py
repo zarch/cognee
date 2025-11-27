@@ -293,12 +293,17 @@ class GoProcessor(LanguageProcessor):
 class RustProcessor(LanguageProcessor):
     """Processor for Rust language code."""
 
-    # Node types for Rust based on tree-sitter-rust grammar
+    # Node types for Rust based on tree-sitter-rust grammar (Phase 1 Enhanced)
     IMPORT_NODE_TYPES = ["use_declaration", "use_as_clause", "use_list", "use_wildcard"]
     FUNCTION_NODE_TYPES = ["function_item", "method_item", "assoc_item"]
     CLASS_NODE_TYPES = ["struct_item", "enum_item", "trait_item", "type_item"]
     MODULE_NODE_TYPES = ["mod_item", "mod_declaration"]
     IMPL_NODE_TYPES = ["impl_item", "impl_block"]
+    
+    # Phase 1: Additional node types
+    CONST_NODE_TYPES = ["const_item"]
+    STATIC_NODE_TYPES = ["static_item"]
+    ATTRIBUTE_NODE_TYPES = ["attribute_item", "inner_attribute_item", "meta_item"]
 
     def __init__(self):
         super().__init__("rust")
@@ -465,6 +470,271 @@ class RustProcessor(LanguageProcessor):
             classes.extend(self.extract_classes(child, file_path, source_code))
 
         return classes
+
+    # Phase 1 Enhancement Methods
+    
+    def extract_modules(self, node: Node, file_path: str, source_code: bytes) -> List[ClassDefinition]:
+        """Phase 1: Extract Rust module definitions using ClassDefinition model."""
+        modules = []
+
+        if node.type in self.MODULE_NODE_TYPES:
+            try:
+                module_name = "anonymous"
+                
+                # Extract module name
+                module_name_node = self._find_child_by_type(node, "identifier")
+                if module_name_node:
+                    module_name = self.get_node_text(module_name_node, source_code)
+
+                # Use ClassDefinition to represent modules (Phase 1 - no MCP changes)
+                module_def = ClassDefinition(
+                    name=f"module_{module_name}",
+                    start_point=node.start_point,
+                    end_point=node.end_point,
+                    file_path=file_path,
+                    source_code=source_code[node.start_byte : node.end_byte],
+                )
+                modules.append(module_def)
+
+            except Exception as e:
+                logger.debug(f"Error parsing Rust module: {e}")
+
+        # Recursively check children
+        for child in node.children:
+            modules.extend(self.extract_modules(child, file_path, source_code))
+
+        return modules
+
+    def extract_constants(self, node: Node, file_path: str, source_code: bytes) -> List[ClassDefinition]:
+        """Phase 1: Extract Rust const items using ClassDefinition model."""
+        constants = []
+
+        if node.type in self.CONST_NODE_TYPES:
+            try:
+                const_name = "anonymous"
+                
+                # Extract const name
+                const_name_node = self._find_child_by_type(node, "identifier")
+                if const_name_node:
+                    const_name = self.get_node_text(const_name_node, source_code)
+
+                # Use ClassDefinition to represent constants (Phase 1 - no MCP changes)
+                const_def = ClassDefinition(
+                    name=f"const_{const_name}",
+                    start_point=node.start_point,
+                    end_point=node.end_point,
+                    file_path=file_path,
+                    source_code=source_code[node.start_byte : node.end_byte],
+                )
+                constants.append(const_def)
+
+            except Exception as e:
+                logger.debug(f"Error parsing Rust const: {e}")
+
+        # Recursively check children
+        for child in node.children:
+            constants.extend(self.extract_constants(child, file_path, source_code))
+
+        return constants
+
+    def extract_statics(self, node: Node, file_path: str, source_code: bytes) -> List[ClassDefinition]:
+        """Phase 1: Extract Rust static items using ClassDefinition model."""
+        statics = []
+
+        if node.type in self.STATIC_NODE_TYPES:
+            try:
+                static_name = "anonymous"
+                
+                # Extract static name
+                static_name_node = self._find_child_by_type(node, "identifier")
+                if static_name_node:
+                    static_name = self.get_node_text(static_name_node, source_code)
+
+                # Use ClassDefinition to represent static variables (Phase 1 - no MCP changes)
+                static_def = ClassDefinition(
+                    name=f"static_{static_name}",
+                    start_point=node.start_point,
+                    end_point=node.end_point,
+                    file_path=file_path,
+                    source_code=source_code[node.start_byte : node.end_byte],
+                )
+                statics.append(static_def)
+
+            except Exception as e:
+                logger.debug(f"Error parsing Rust static: {e}")
+
+        # Recursively check children
+        for child in node.children:
+            statics.extend(self.extract_statics(child, file_path, source_code))
+
+        return statics
+
+    def extract_attributes(self, node: Node, file_path: str, source_code: bytes) -> List[ImportStatement]:
+        """Phase 1: Extract Rust attributes using ImportStatement model."""
+        attributes = []
+
+        if node.type in self.ATTRIBUTE_NODE_TYPES:
+            try:
+                attr_text = self.get_node_text(node, source_code)
+                
+                # Clean up attribute text
+                attr_name = attr_text.strip().lstrip('#').lstrip('[').rstrip(']')
+                
+                # Use ImportStatement to represent attributes (Phase 1 - no MCP changes)
+                attr_def = ImportStatement(
+                    name=f"attr_{attr_name}",
+                    module=f"attribute",
+                    start_point=node.start_point,
+                    end_point=node.end_point,
+                    file_path=file_path,
+                    source_code=source_code[node.start_byte : node.end_byte],
+                )
+                attributes.append(attr_def)
+
+            except Exception as e:
+                logger.debug(f"Error parsing Rust attribute: {e}")
+
+        # Recursively check children
+        for child in node.children:
+            attributes.extend(self.extract_attributes(child, file_path, source_code))
+
+        return attributes
+
+    def extract_enhanced_use_statements(self, node: Node, file_path: str, source_code: bytes) -> List[ImportStatement]:
+        """Phase 1: Enhanced use statement analysis with support for complex patterns."""
+        imports = []
+
+        if node.type in self.IMPORT_NODE_TYPES:
+            try:
+                node_text = self.get_node_text(node, source_code)
+
+                if node.type == "use_declaration":
+                    # Enhanced parsing for various use statement patterns
+                    import_path = self._extract_use_path_enhanced(node_text)
+                    alias = self._extract_use_alias_enhanced(node_text)
+
+                    if import_path:
+                        # Handle different use types with better naming
+                        name = self._generate_use_name(import_path, alias)
+                        
+                        import_stmt = ImportStatement(
+                            name=name,
+                            module=import_path,
+                            start_point=node.start_point,
+                            end_point=node.end_point,
+                            file_path=file_path,
+                            source_code=source_code[node.start_byte : node.end_byte],
+                        )
+                        imports.append(import_stmt)
+
+                elif node.type in ["use_as_clause", "use_list", "use_wildcard"]:
+                    # Handle complex use specifications
+                    for use_spec in self._parse_use_list(node_text):
+                        import_path = self._extract_use_path_enhanced(use_spec)
+                        alias = self._extract_use_alias_enhanced(use_spec)
+                        
+                        if import_path:
+                            name = self._generate_use_name(import_path, alias)
+                            import_stmt = ImportStatement(
+                                name=name,
+                                module=import_path,
+                                start_point=node.start_point,
+                                end_point=node.end_point,
+                                file_path=file_path,
+                                source_code=source_code[node.start_byte : node.end_byte],
+                            )
+                            imports.append(import_stmt)
+
+            except Exception as e:
+                logger.debug(f"Error parsing enhanced Rust use statement: {e}")
+
+        # Recursively check children
+        for child in node.children:
+            imports.extend(self.extract_enhanced_use_statements(child, file_path, source_code))
+
+        return imports
+
+    def _extract_use_path_enhanced(self, use_text: str) -> str:
+        """Phase 1: Enhanced use path extraction with support for self/super/crate."""
+        import re
+
+        # Remove comments and clean up
+        use_text = re.sub(r"//.*", "", use_text)
+        use_text = use_text.strip()
+
+        # Extract path (excluding 'use' keyword and alias)
+        if use_text.startswith("use "):
+            use_text = use_text[4:].strip()
+
+        # Handle 'as' clauses
+        if " as " in use_text:
+            use_text = use_text.split(" as ")[0].strip()
+
+        # Handle use list with braces
+        if use_text.startswith("{") and use_text.endswith("}"):
+            # Extract individual paths from the list
+            use_text = use_text[1:-1].strip()
+
+        # Clean up whitespace and semicolons
+        use_text = use_text.rstrip(";").strip()
+
+        return use_text
+
+    def _extract_use_alias_enhanced(self, use_text: str) -> str:
+        """Phase 1: Enhanced alias extraction."""
+        import re
+
+        # Check for alias pattern
+        if " as " in use_text:
+            alias_part = use_text.split(" as ")[1].strip()
+            # Remove semicolon if present
+            alias = alias_part.rstrip(";").strip()
+            return alias
+
+        # Check for wildcard
+        if use_text.endswith("*") or use_text.endswith("::*"):
+            return "*"
+
+        return ""
+
+    def _generate_use_name(self, import_path: str, alias: str) -> str:
+        """Phase 1: Generate appropriate name for use statements."""
+        if alias == "*":
+            return f"wildcard_{import_path.split('::')[-1]}"
+        elif alias:
+            return alias
+        elif import_path.endswith("*") or import_path.endswith("::*"):
+            base_name = import_path.rstrip("*").rstrip(":")
+            return f"wildcard_{base_name.split('::')[-1]}"
+        else:
+            return import_path.split("::")[-1]
+
+    def _parse_use_list(self, use_list_text: str) -> List[str]:
+        """Phase 1: Parse use list statements into individual use specifications."""
+        import re
+        
+        # Handle use lists like: use std::{io, fs, path};
+        if "{" in use_list_text:
+            # Extract content inside braces
+            match = re.search(r'\{([^}]+)\}', use_list_text)
+            if match:
+                list_content = match.group(1).strip()
+                
+                # Split by commas and clean up
+                items = []
+                for item in list_content.split(','):
+                    item = item.strip()
+                    if item:
+                        items.append(item)
+                
+                return items
+        
+        # Handle self/crate patterns
+        if "self::" in use_list_text or "super::" in use_list_text or "crate::" in use_list_text:
+            return [use_list_text]
+            
+        # Single item
+        return [use_list_text]
 
     def _extract_use_path(self, use_text: str) -> str:
         """Extract use path from use statement text."""

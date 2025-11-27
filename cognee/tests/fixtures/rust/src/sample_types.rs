@@ -46,7 +46,7 @@ impl Cache for HashMap<String, String> {
     fn get(&self, key: &str) -> Option<String> {
         self.get(key).cloned()
     }
-    
+
     fn set(&mut self, key: &str, value: String) {
         self.insert(key.to_string(), value);
     }
@@ -61,9 +61,12 @@ pub struct Database<T: Repository> {
 
 impl<T: Repository> Database<T> {
     pub fn new(repository: T) -> Self {
-        Self { repository, cache: None }
+        Self {
+            repository,
+            cache: None,
+        }
     }
-    
+
     pub fn with_cache(mut self, cache: Box<dyn Cache>) -> Self {
         self.cache = Some(cache);
         self
@@ -80,15 +83,16 @@ impl Repository for UserList {
     fn find_by_id(&self, id: u32) -> Option<User> {
         self.users.get(id as usize).cloned()
     }
-    
+
     fn save(&mut self, user: &User) -> Result<(), std::io::Error> {
         if self.users.len() <= user.age as usize {
-            self.users.resize(user.age as usize + 1, User::new("Default".to_string(), 0));
+            self.users
+                .resize(user.age as usize + 1, User::new("Default".to_string(), 0));
         }
         self.users[user.age as usize] = user.clone();
         Ok(())
     }
-    
+
     fn delete(&mut self, id: u32) -> Result<bool, std::io::Error> {
         if self.users.len() > id as usize {
             self.users.remove(id as usize);
