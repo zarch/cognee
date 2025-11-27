@@ -404,23 +404,26 @@ class TestJavascriptProcessorIntegration(unittest.TestCase):
         """Set up test fixtures."""
         self.processor = JavascriptProcessor()
         
-        # Get paths to test files
-        test_fixtures_dir = os.path.join(os.path.dirname(__file__), '..', 'fixtures', 'javascript')
+        # Use relative path from current working directory for cleaner approach
+        # Tests run from /src/py/cognee/, so cognee/tests/fixtures/javascript is relative
+        from pathlib import Path
+        test_fixtures_dir = Path('cognee/tests/fixtures/javascript')
+        
         self.test_files = {
-            'basic': os.path.join(test_fixtures_dir, 'sample_basic.js'),
-            'es6': os.path.join(test_fixtures_dir, 'sample_es6.js'),
-            'imports': os.path.join(test_fixtures_dir, 'sample_imports.js'),
-            'classes': os.path.join(test_fixtures_dir, 'sample_classes.js'),
-            'functions': os.path.join(test_fixtures_dir, 'sample_functions.js'),
-            'enhanced': os.path.join(test_fixtures_dir, 'sample_enhanced.js'),
-            'jsx': os.path.join(test_fixtures_dir, 'sample_jsx.jsx')
+            'basic': test_fixtures_dir / 'sample_basic.js',
+            'es6': test_fixtures_dir / 'sample_es6.js',
+            'imports': test_fixtures_dir / 'sample_imports.js',
+            'classes': test_fixtures_dir / 'sample_classes.js',
+            'functions': test_fixtures_dir / 'sample_functions.js',
+            'enhanced': test_fixtures_dir / 'sample_enhanced.js',
+            'jsx': test_fixtures_dir / 'sample_jsx.jsx'
         }
         
         # Check if test files exist, skip if not
         self.available_files = {}
         for name, path in self.test_files.items():
-            if os.path.exists(path):
-                self.available_files[name] = path
+            if path.exists():
+                self.available_files[name] = str(path)  # Convert Path to string for compatibility
                 
     def test_file_existence(self):
         """Test that fixture files exist."""
