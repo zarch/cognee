@@ -32,12 +32,12 @@ class TestRustProcessor(unittest.TestCase):
     def setUp(self):
         """Set up test fixtures."""
         self.processor = RustProcessor()
-        
+
         # Use utility function for cross-platform compatible path resolution
         try:
-            rust_fixtures_dir = get_fixture_path('rust')
+            rust_fixtures_dir = get_fixture_path("rust")
             # Rust files are in src/ subdirectory
-            rust_src_dir = rust_fixtures_dir / 'src'
+            rust_src_dir = rust_fixtures_dir / "src"
             self.test_rust_files = {
                 "sample_basic": str(rust_src_dir / "sample_basic.rs"),
                 "sample_use": str(rust_src_dir / "sample_use.rs"),
@@ -79,9 +79,10 @@ class TestRustProcessor(unittest.TestCase):
 
     def test_get_rust_parser_available(self):
         """Test successful Rust parser initialization."""
-        with patch("tree_sitter_language_pack.get_language") as mock_get_language, \
-             patch("tree_sitter_language_pack.get_parser") as mock_get_parser:
-            
+        with (
+            patch("tree_sitter_language_pack.get_language") as mock_get_language,
+            patch("tree_sitter_language_pack.get_parser") as mock_get_parser,
+        ):
             # Mock tree-sitter components
             mock_language = Mock()
             mock_parser = Mock()
@@ -98,7 +99,9 @@ class TestRustProcessor(unittest.TestCase):
     def test_get_rust_parser_unavailable(self):
         """Test Rust parser initialization when tree-sitter is unavailable."""
         with patch("tree_sitter_language_pack.get_language") as mock_get_language:
-            mock_get_language.side_effect = ImportError("Tree-sitter Rust language pack not available")
+            mock_get_language.side_effect = ImportError(
+                "Tree-sitter Rust language pack not available"
+            )
 
             parser = self.processor._get_rust_parser()
             self.assertIsNone(parser)
@@ -142,7 +145,7 @@ class TestRustProcessor(unittest.TestCase):
         # Create mock nodes with proper children attribute
         target_node = Mock(type="identifier")
         target_node.children = []
-        
+
         other_node = Mock(type="other")
         other_node.children = []
 
@@ -162,7 +165,7 @@ class TestRustProcessor(unittest.TestCase):
         parent.children = []
         target_node.children = []
         parent.children = [target_node]
-        
+
         found_deep = self.processor._find_child_by_type(parent, "identifier")
         self.assertIs(found_deep, target_node)
 
@@ -198,11 +201,11 @@ class TestRustProcessor(unittest.TestCase):
         mock_node.end_point = (5, 10)
         mock_node.start_byte = 0
         mock_node.end_byte = 100
-        
+
         # Mock identifier child
         mock_identifier = Mock(type="identifier")
         mock_identifier.children = []
-        
+
         mock_node.children = [mock_identifier]
 
         mock_source = b"fn test_function() {}"
@@ -225,11 +228,11 @@ class TestRustProcessor(unittest.TestCase):
         mock_node.end_point = (4, 10)
         mock_node.start_byte = 0
         mock_node.end_byte = 100
-        
+
         # Mock identifier child
         mock_identifier = Mock(type="type_identifier")
         mock_identifier.children = []
-        
+
         mock_node.children = [mock_identifier]
 
         mock_source = b"struct User { name: String }"
@@ -250,12 +253,10 @@ class TestRustProcessor(unittest.TestCase):
         self.assertEqual(
             self.processor._extract_use_alias("use std::io::Result  as  IoResult ;"), "IoResult"
         )
-        
+
         # Test with no alias and no wildcard
-        self.assertEqual(
-            self.processor._extract_use_alias("use std::path::Path;"), ""
-        )
-        
+        self.assertEqual(self.processor._extract_use_alias("use std::path::Path;"), "")
+
         # Test with complex path and wildcard
         self.assertEqual(
             self.processor._extract_use_alias("use std::collections::hash_map::*;"), "*"
@@ -264,15 +265,12 @@ class TestRustProcessor(unittest.TestCase):
     def test_extract_use_path_edge_cases(self):
         """Test use statement path extraction with edge cases."""
         # Test with comments and whitespace
-        self.assertEqual(
-            self.processor._extract_use_path("use  std::io  ;  // for I/O"),
-            "std::io"
-        )
-        
+        self.assertEqual(self.processor._extract_use_path("use  std::io  ;  // for I/O"), "std::io")
+
         # Test with nested modules
         self.assertEqual(
             self.processor._extract_use_path("use crate::module::submodule::Item;"),
-            "crate::module::submodule::Item"
+            "crate::module::submodule::Item",
         )
 
 
@@ -285,9 +283,9 @@ class TestRustProcessorIntegration(unittest.TestCase):
 
         # Use utility function for cross-platform compatible path resolution
         try:
-            rust_fixtures_dir = get_fixture_path('rust')
+            rust_fixtures_dir = get_fixture_path("rust")
             # Rust files are in src/ subdirectory
-            rust_src_dir = rust_fixtures_dir / 'src'
+            rust_src_dir = rust_fixtures_dir / "src"
             self.test_files = {
                 "basic": str(rust_src_dir / "sample_basic.rs"),
                 "use": str(rust_src_dir / "sample_use.rs"),
@@ -322,6 +320,7 @@ class TestRustProcessorIntegration(unittest.TestCase):
                 parser.set_language(rust_language)
             else:
                 from tree_sitter import Parser
+
                 parser = Parser(rust_language)
 
             for file_type, file_path in self.test_files.items():

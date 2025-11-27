@@ -21,7 +21,9 @@ class TestRustProcessorEnhanced:
         """Set up test fixtures."""
         self.processor = RustProcessor()
 
-    def create_mock_node(self, node_type: str, text: str = "", children=None, start_byte=0, end_byte=None):
+    def create_mock_node(
+        self, node_type: str, text: str = "", children=None, start_byte=0, end_byte=None
+    ):
         """Create a mock tree-sitter node."""
         text_bytes = text.encode()
         mock_node = Mock(spec=Node)
@@ -40,11 +42,11 @@ class TestRustProcessorEnhanced:
         # The identifier "my_module" starts at byte 4 and ends at byte 13 in the source code
         identifier = self.create_mock_node("identifier", "my_module", start_byte=4, end_byte=13)
         mock_node.children = [identifier]
-        
+
         source_code = b"mod my_module { }"
-        
+
         modules = self.processor.extract_modules(mock_node, "test.rs", source_code)
-        
+
         assert len(modules) == 1
         module = modules[0]
         assert isinstance(module, ClassDefinition)
@@ -55,13 +57,15 @@ class TestRustProcessorEnhanced:
         """Test extraction of module declarations."""
         mock_node = self.create_mock_node("mod_declaration", "mod external_module;")
         # The identifier "external_module" starts at byte 4 and ends at byte 19 in the source code
-        identifier = self.create_mock_node("identifier", "external_module", start_byte=4, end_byte=19)
+        identifier = self.create_mock_node(
+            "identifier", "external_module", start_byte=4, end_byte=19
+        )
         mock_node.children = [identifier]
-        
+
         source_code = b"mod external_module;"
-        
+
         modules = self.processor.extract_modules(mock_node, "test.rs", source_code)
-        
+
         assert len(modules) == 1
         module = modules[0]
         assert module.name == "module_external_module"
@@ -69,11 +73,11 @@ class TestRustProcessorEnhanced:
     def test_extract_modules_no_identifier(self):
         """Test module extraction with missing identifier."""
         mock_node = self.create_mock_node("mod_item", "mod { }")
-        
+
         source_code = b"mod { }"
-        
+
         modules = self.processor.extract_modules(mock_node, "test.rs", source_code)
-        
+
         assert len(modules) == 1
         module = modules[0]
         assert module.name == "module_anonymous"
@@ -85,11 +89,11 @@ class TestRustProcessorEnhanced:
         # The identifier "MAX_SIZE" starts at byte 6 and ends at byte 14 in the source code
         identifier = self.create_mock_node("identifier", "MAX_SIZE", start_byte=6, end_byte=14)
         mock_node.children = [identifier]
-        
+
         source_code = b"const MAX_SIZE: usize = 100;"
-        
+
         constants = self.processor.extract_constants(mock_node, "test.rs", source_code)
-        
+
         assert len(constants) == 1
         constant = constants[0]
         assert isinstance(constant, ClassDefinition)
@@ -99,11 +103,11 @@ class TestRustProcessorEnhanced:
     def test_extract_constants_no_identifier(self):
         """Test const extraction with missing identifier."""
         mock_node = self.create_mock_node("const_item", "const _: u32 = 42;")
-        
+
         source_code = b"const _: u32 = 42;"
-        
+
         constants = self.processor.extract_constants(mock_node, "test.rs", source_code)
-        
+
         assert len(constants) == 1
         constant = constants[0]
         assert constant.name == "const_anonymous"
@@ -111,15 +115,17 @@ class TestRustProcessorEnhanced:
     # Test Static Variable Extraction
     def test_extract_statics_static_item(self):
         """Test extraction of static items."""
-        mock_node = self.create_mock_node("static_item", "static mut GLOBAL_VAR: String = String::new();")
+        mock_node = self.create_mock_node(
+            "static_item", "static mut GLOBAL_VAR: String = String::new();"
+        )
         # The identifier "GLOBAL_VAR" starts at byte 11 and ends at byte 21 in the source code
         identifier = self.create_mock_node("identifier", "GLOBAL_VAR", start_byte=11, end_byte=21)
         mock_node.children = [identifier]
-        
+
         source_code = b"static mut GLOBAL_VAR: String = String::new();"
-        
+
         statics = self.processor.extract_statics(mock_node, "test.rs", source_code)
-        
+
         assert len(statics) == 1
         static_var = statics[0]
         assert isinstance(static_var, ClassDefinition)
@@ -129,11 +135,11 @@ class TestRustProcessorEnhanced:
     def test_extract_statics_no_identifier(self):
         """Test static extraction with missing identifier."""
         mock_node = self.create_mock_node("static_item", "static _: i32 = 0;")
-        
+
         source_code = b"static _: i32 = 0;"
-        
+
         statics = self.processor.extract_statics(mock_node, "test.rs", source_code)
-        
+
         assert len(statics) == 1
         static_var = statics[0]
         assert static_var.name == "static_anonymous"
@@ -142,11 +148,11 @@ class TestRustProcessorEnhanced:
     def test_extract_attributes_derive(self):
         """Test extraction of derive attributes."""
         mock_node = self.create_mock_node("attribute_item", "#[derive(Debug, Clone)]")
-        
+
         source_code = b"#[derive(Debug, Clone)]"
-        
+
         attributes = self.processor.extract_attributes(mock_node, "test.rs", source_code)
-        
+
         assert len(attributes) == 1
         attribute = attributes[0]
         assert isinstance(attribute, ImportStatement)
@@ -157,11 +163,11 @@ class TestRustProcessorEnhanced:
     def test_extract_attributes_allow(self):
         """Test extraction of allow attributes."""
         mock_node = self.create_mock_node("attribute_item", "#[allow(dead_code)]")
-        
+
         source_code = b"#[allow(dead_code)]"
-        
+
         attributes = self.processor.extract_attributes(mock_node, "test.rs", source_code)
-        
+
         assert len(attributes) == 1
         attribute = attributes[0]
         assert attribute.name == "attr_allow(dead_code)"
@@ -169,11 +175,11 @@ class TestRustProcessorEnhanced:
     def test_extract_attributes_inner_attribute(self):
         """Test extraction of inner attributes."""
         mock_node = self.create_mock_node("inner_attribute_item", "#![cfg(test)]")
-        
+
         source_code = b"#![cfg(test)]"
-        
+
         attributes = self.processor.extract_attributes(mock_node, "test.rs", source_code)
-        
+
         assert len(attributes) == 1
         attribute = attributes[0]
         assert attribute.name == "attr_!cfg(test)"
@@ -182,11 +188,11 @@ class TestRustProcessorEnhanced:
     def test_extract_enhanced_use_statements_basic(self):
         """Test basic enhanced use statement extraction."""
         mock_node = self.create_mock_node("use_declaration", "use std::collections::HashMap;")
-        
+
         source_code = b"use std::collections::HashMap;"
-        
+
         imports = self.processor.extract_enhanced_use_statements(mock_node, "test.rs", source_code)
-        
+
         assert len(imports) == 1
         import_stmt = imports[0]
         assert isinstance(import_stmt, ImportStatement)
@@ -196,11 +202,11 @@ class TestRustProcessorEnhanced:
     def test_extract_enhanced_use_statements_wildcard(self):
         """Test wildcard use statement extraction."""
         mock_node = self.create_mock_node("use_declaration", "use std::io::*;")
-        
+
         source_code = b"use std::io::*;"
-        
+
         imports = self.processor.extract_enhanced_use_statements(mock_node, "test.rs", source_code)
-        
+
         assert len(imports) == 1
         import_stmt = imports[0]
         assert import_stmt.name == "wildcard_io"
@@ -209,17 +215,17 @@ class TestRustProcessorEnhanced:
     def test_extract_enhanced_use_statements_aliased(self):
         """Test aliased use statement extraction."""
         mock_node = self.create_mock_node("use_declaration", "use std::io::Result as IoResult;")
-        
+
         source_code = b"use std::io::Result as IoResult;"
-        
+
         imports = self.processor.extract_enhanced_use_statements(mock_node, "test.rs", source_code)
-        
+
         assert len(imports) == 1
         import_stmt = imports[0]
         assert import_stmt.name == "IoResult"
         assert import_stmt.module == "std::io::Result"
 
-  # Test Helper Methods - Simplified tests that don't depend on complex mocks
+    # Test Helper Methods - Simplified tests that don't depend on complex mocks
     def test_extract_use_path_enhanced_basic(self):
         """Test enhanced use path extraction."""
         use_text = "use std::collections::HashMap;"
@@ -308,83 +314,66 @@ class TestRustProcessorEnhanced:
         assert items == ["use crate::local_module;"]
 
     # Test Integration with Real Rust Files
-    @patch('cognee.tasks.repo_processor.language_processors.RustProcessor._get_rust_parser')
+    @patch("cognee.tasks.repo_processor.language_processors.RustProcessor._get_rust_parser")
     def test_enhanced_features_with_real_file(self, mock_parser):
         """Test enhanced features with real Rust file content."""
         # Mock parser
         parser_mock = Mock()
         mock_parser.return_value = parser_mock
-        
+
         # Create AST for a simple Rust file with enhanced features
-        rust_code = b"""
-        mod my_module {
-            const MODULE_CONST: &str = "module constant";
-            static mut MODULE_STATIC: i32 = 0;
-            
-            #[derive(Debug)]
-            pub struct ModuleStruct {
-                field: i32,
-            }
-        }
-        
-        use std::collections::{HashMap, HashSet};
-        use std::io::Result as IoResult;
-        
-        pub const GLOBAL_CONST: &str = "global constant";
-        pub static mut GLOBAL_STATIC: String = String::new();
-        """
-        
+
         # Test that the processor can handle the code
         processor = RustProcessor()
-        
+
         # Test that all new node types are properly defined
         assert "mod_item" in processor.MODULE_NODE_TYPES
         assert "const_item" in processor.CONST_NODE_TYPES
         assert "static_item" in processor.STATIC_NODE_TYPES
         assert "attribute_item" in processor.ATTRIBUTE_NODE_TYPES
-        
+
         # Test that all new methods exist
-        assert hasattr(processor, 'extract_modules')
-        assert hasattr(processor, 'extract_constants')
-        assert hasattr(processor, 'extract_statics')
-        assert hasattr(processor, 'extract_attributes')
-        assert hasattr(processor, 'extract_enhanced_use_statements')
+        assert hasattr(processor, "extract_modules")
+        assert hasattr(processor, "extract_constants")
+        assert hasattr(processor, "extract_statics")
+        assert hasattr(processor, "extract_attributes")
+        assert hasattr(processor, "extract_enhanced_use_statements")
 
     def test_enhanced_features_backwards_compatibility(self):
         """Test that enhanced features don't break existing functionality."""
         processor = RustProcessor()
-        
+
         # Test that existing methods still work
-        assert hasattr(processor, 'extract_imports')
-        assert hasattr(processor, 'extract_functions')
-        assert hasattr(processor, 'extract_classes')
-        
+        assert hasattr(processor, "extract_imports")
+        assert hasattr(processor, "extract_functions")
+        assert hasattr(processor, "extract_classes")
+
         # Test that existing node types are still defined
         assert "use_declaration" in processor.IMPORT_NODE_TYPES
         assert "function_item" in processor.FUNCTION_NODE_TYPES
         assert "struct_item" in processor.CLASS_NODE_TYPES
-        
+
         # Test that language is still set correctly
         assert processor.language == "rust"
 
     def test_enhanced_features_use_existing_models(self):
         """Test that enhanced features use existing MCP models."""
         processor = RustProcessor()
-        
+
         # Create mock nodes to test return types
         module_node = self.create_mock_node("mod_item", "mod test;")
         const_node = self.create_mock_node("const_item", "const TEST: u32 = 1;")
         static_node = self.create_mock_node("static_item", "static TEST: u32 = 1;")
         attr_node = self.create_mock_node("attribute_item", "#[derive(Debug)]")
-        
+
         source_code = b"test"
-        
+
         # Test return types use existing models
         modules = processor.extract_modules(module_node, "test.rs", source_code)
         constants = processor.extract_constants(const_node, "test.rs", source_code)
         statics = processor.extract_statics(static_node, "test.rs", source_code)
         attributes = processor.extract_attributes(attr_node, "test.rs", source_code)
-        
+
         # All should use existing models (no new MCP models)
         for module in modules:
             assert isinstance(module, ClassDefinition)
