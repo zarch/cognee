@@ -17,6 +17,9 @@ from unittest.mock import Mock
 from cognee.tasks.repo_processor.language_processors import GoProcessor
 from tree_sitter import Node
 
+# Import utility functions for cross-platform path resolution
+from cognee.tests.unit.repo_processor.utils import get_fixture_path, get_fixture_file
+
 
 class TestGoProcessorEnhancements(unittest.TestCase):
     """Test GoProcessor enhanced feature methods."""

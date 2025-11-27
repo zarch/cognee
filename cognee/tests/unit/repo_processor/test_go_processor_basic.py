@@ -6,12 +6,16 @@ import unittest
 from unittest.mock import Mock, patch
 import os
 import sys
+from pathlib import Path
 
 # Add the parent directory to the path so we can import the module
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', '..'))
 
 from cognee.tasks.repo_processor.language_processors import GoProcessor, LanguageProcessorRegistry
 from cognee.shared.CodeGraphEntities import ImportStatement, FunctionDefinition, ClassDefinition
+
+# Import utility functions for cross-platform path resolution
+from cognee.tests.unit.repo_processor.utils import get_fixture_path, get_fixture_file
 
 class TestGoProcessor(unittest.TestCase):
     """Test cases for GoProcessor class."""
@@ -331,12 +335,18 @@ class TestGoProcessorIntegration(unittest.TestCase):
         
     def test_with_sample_go_files(self):
         """Test GoProcessor with actual Go sample files."""
-        # Get paths to test files
-        test_fixtures_dir = os.path.join(os.path.dirname(__file__), '..', 'fixtures', 'go')
+        # Use utility function for cross-platform compatible path resolution
+        try:
+            go_fixtures_dir = get_fixture_path('go')
+        except FileNotFoundError as e:
+            print(f"Warning: {e}")
+            # Fallback to original approach
+            test_fixtures_dir = os.path.join(os.path.dirname(__file__), '..', 'fixtures', 'go')
+            go_fixtures_dir = Path(test_fixtures_dir)
         
         for filename in ['sample_basic.go', 'sample_imports.go', 'sample_methods.go', 'sample_interfaces.go']:
-            filepath = os.path.join(test_fixtures_dir, filename)
-            if os.path.exists(filepath):
+            filepath = go_fixtures_dir / filename
+            if filepath.exists():
                 with open(filepath, 'rb') as f:
                     source_code = f.read()
                     
