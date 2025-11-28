@@ -356,17 +356,13 @@ async def get_language_specific_dependencies(
     --------
         - CodeFile: Returns a CodeFile object with language-specific analysis
     """
-    # Use existing Python-specific processing for Python files (preserves current behavior)
-    if language == "python":
-        return await get_local_script_dependencies(repo_path, file_path, detailed_extraction)
-    
-    # For non-Python files, try language-specific processors
+    # For ALL languages including Python, try language-specific processors
     if detailed_extraction:
         try:
             from .language_processors import LanguageProcessorRegistry
             from tree_sitter_language_pack import get_language, get_parser
             
-            # Get the appropriate language processor
+            # Get the appropriate language processor (including Python!)
             processor = LanguageProcessorRegistry.get_processor(language)
             
             # Parse the file

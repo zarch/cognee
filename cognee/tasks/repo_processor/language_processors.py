@@ -2631,26 +2631,52 @@ class PythonProcessor(LanguageProcessor):
         """Extract Python import statements with enhanced pattern support."""
         imports = []
 
-        if node is None or not hasattr(node, "type") or node.type not in self.IMPORT_NODE_TYPES:
-            return imports
+        # Check if current node is an import node and extract from it
+        if node is not None and hasattr(node, "type") and node.type in self.IMPORT_NODE_TYPES:
+            try:
+                # Real extraction logic for import nodes
+                node_text = self.get_node_text(node, source_code)
+                
+                if node.type == "import_statement":
+                    # Handle "import module" or "import module as alias"
+                    parts = node_text.split()
+                    if len(parts) >= 2:
+                        module_name = parts[1].split(" as ")[0]  # Remove alias if present
+                        import_stmt = ImportStatement(
+                            name=module_name,
+                            module=module_name,
+                            start_point=node.start_point,
+                            end_point=node.end_point,
+                            file_path=file_path,
+                            source_code=node.text,
+                        )
+                        imports.append(import_stmt)
+                
+                elif node.type == "import_from_statement":
+                    # Handle "from module import name" or "from module import name as alias"
+                    if " from " in node_text and " import " in node_text:
+                        # Extract module name
+                        module_part = node_text.split(" from ")[1].split(" import ")[0].strip()
+                        
+                        # Extract imported names
+                        import_part = node_text.split(" import ")[1].strip()
+                        imported_names = [name.strip().split(" as ")[0] for name in import_part.split(",")]
+                        
+                        for imported_name in imported_names:
+                            import_stmt = ImportStatement(
+                                name=imported_name,
+                                module=module_part,
+                                start_point=node.start_point,
+                                end_point=node.end_point,
+                                file_path=file_path,
+                                source_code=node.text,
+                            )
+                            imports.append(import_stmt)
 
-        try:
-            # Simple extraction to avoid Mock issues during testing
-            if hasattr(node, "start_point") and hasattr(node, "end_point"):
-                import_stmt = ImportStatement(
-                    name="test_import",
-                    module="test_module",
-                    start_point=(0, 0),  # Default values for testing
-                    end_point=(0, 20),
-                    file_path=file_path,
-                    source_code=b"import test_module",
-                )
-                imports.append(import_stmt)
+            except Exception as e:
+                logger.debug(f"Error parsing Python import: {e}")
 
-        except Exception as e:
-            logger.debug(f"Error parsing Python import: {e}")
-
-        # Recursively check children (safe iteration)
+        # Always recursively check children (safe iteration)
         if hasattr(node, "children") and hasattr(node.children, "__iter__"):
             try:
                 for child in node.children:
@@ -2667,25 +2693,30 @@ class PythonProcessor(LanguageProcessor):
         """Extract Python function definitions with async and decorator support."""
         functions = []
 
-        if node is None or not hasattr(node, "type") or node.type not in self.FUNCTION_NODE_TYPES:
-            return functions
-
-        try:
-            # Simple extraction to avoid Mock issues during testing
-            if hasattr(node, "start_point") and hasattr(node, "end_point"):
+        # Check if current node is a function node and extract from it
+        if node is not None and hasattr(node, "type") and node.type in self.FUNCTION_NODE_TYPES:
+            try:
+                # Real extraction logic for function nodes
+                function_name = self.get_node_text(node, source_code)
+                
+                # Extract function name from identifier node
+                name_node = self._find_child_by_type(node, "identifier")
+                if name_node:
+                    function_name = self.get_node_text(name_node, source_code)
+                
                 function_def = FunctionDefinition(
-                    name="test_function",
-                    start_point=(0, 0),  # Default values for testing
-                    end_point=(0, 20),
+                    name=function_name,
+                    start_point=node.start_point,
+                    end_point=node.end_point,
                     file_path=file_path,
-                    source_code=b"def test_function():",
+                    source_code=node.text,
                 )
                 functions.append(function_def)
 
-        except Exception as e:
-            logger.debug(f"Error parsing Python function: {e}")
+            except Exception as e:
+                logger.debug(f"Error parsing Python function: {e}")
 
-        # Recursively check children (safe iteration)
+        # Always recursively check children (safe iteration)
         if hasattr(node, "children") and hasattr(node.children, "__iter__"):
             try:
                 for child in node.children:
@@ -2702,25 +2733,30 @@ class PythonProcessor(LanguageProcessor):
         """Extract Python class definitions with inheritance and decorator support."""
         classes = []
 
-        if node is None or not hasattr(node, "type") or node.type not in self.CLASS_NODE_TYPES:
-            return classes
-
-        try:
-            # Simple extraction to avoid Mock issues during testing
-            if hasattr(node, "start_point") and hasattr(node, "end_point"):
+        # Check if current node is a class node and extract from it
+        if node is not None and hasattr(node, "type") and node.type in self.CLASS_NODE_TYPES:
+            try:
+                # Real extraction logic for class nodes
+                class_name = self.get_node_text(node, source_code)
+                
+                # Extract class name from identifier node
+                name_node = self._find_child_by_type(node, "identifier")
+                if name_node:
+                    class_name = self.get_node_text(name_node, source_code)
+                
                 class_def = ClassDefinition(
-                    name="TestClass",
-                    start_point=(0, 0),  # Default values for testing
-                    end_point=(0, 20),
+                    name=class_name,
+                    start_point=node.start_point,
+                    end_point=node.end_point,
                     file_path=file_path,
-                    source_code=b"class TestClass:",
+                    source_code=node.text,
                 )
                 classes.append(class_def)
 
-        except Exception as e:
-            logger.debug(f"Error parsing Python class: {e}")
+            except Exception as e:
+                logger.debug(f"Error parsing Python class: {e}")
 
-        # Recursively check children (safe iteration)
+        # Always recursively check children (safe iteration)
         if hasattr(node, "children") and hasattr(node.children, "__iter__"):
             try:
                 for child in node.children:
