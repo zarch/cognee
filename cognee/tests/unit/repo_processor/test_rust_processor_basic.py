@@ -94,7 +94,8 @@ class TestRustProcessor(unittest.TestCase):
             self.assertIsNotNone(parser)
             mock_get_language.assert_called_once_with("rust")
             mock_get_parser.assert_called_once_with("rust")
-            mock_parser.set_language.assert_called_once_with(mock_language)
+            # Check that property assignment was used (tree-sitter v0.24.0 API)
+            self.assertEqual(mock_parser.language, mock_language)
 
     def test_get_rust_parser_unavailable(self):
         """Test Rust parser initialization when tree-sitter is unavailable."""
@@ -389,8 +390,7 @@ class TestRustProcessorMCPCompatibility(unittest.TestCase):
         """Set up MCP compatibility tests."""
         self.processor = RustProcessor()
 
-    @pytest.mark.asyncio
-    async def test_with_real_rust_file_integration(self):
+    def test_with_real_rust_file_integration(self):
         """Test full integration with real Rust file through get_language_specific_dependencies."""
         # Create a temporary Rust file
         test_rust_code = """
@@ -424,9 +424,10 @@ fn main() {
                 get_language_specific_dependencies,
             )
 
-            result = await get_language_specific_dependencies(
+            # Run the async function in the unittest context
+            result = asyncio.run(get_language_specific_dependencies(
                 temp_path, temp_path, "rust", detailed_extraction=True
-            )
+            ))
 
             # Verify MCP compatibility
             self.assertIsNotNone(result)
@@ -458,7 +459,5 @@ fn main() {
 
 
 if __name__ == "__main__":
-    # Run the MCP compatibility test
-    test_case = TestRustProcessorMCPCompatibility()
-    test_case.setUp()
-    asyncio.run(test_case.test_with_real_rust_file_integration())
+    # Run the tests
+    unittest.main()

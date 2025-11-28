@@ -60,7 +60,8 @@ class TestGoProcessor(unittest.TestCase):
         ):
             parser = self.processor._get_go_parser()
             self.assertEqual(parser, mock_parser)
-            mock_parser.set_language.assert_called_once_with(mock_language)
+            # Check that property assignment was used (tree-sitter v0.24.0 API)
+            self.assertEqual(mock_parser.language, mock_language)
 
     def test_extract_import_path(self):
         """Test import path extraction from import text."""

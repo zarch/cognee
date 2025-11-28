@@ -339,86 +339,84 @@ async def get_language_specific_dependencies(
     repo_path: str, 
     file_path: str, 
     language: str,
-    detailed_extraction: bool = False
+    detailed_extraction: bool = False  # Parameter kept for interface compatibility
 ) -> CodeFile:
     """
     Extract dependencies using language-specific processors.
-    Falls back to Python-specific extraction or stub creation.
+    Falls back to original implementation if processors fail.
     
     Parameters:
     -----------
         - repo_path (str): The path to the repository that contains the file
         - file_path (str): The path of the file for which dependencies are being extracted
         - language (str): The programming language of the file
-        - detailed_extraction (bool): Flag indicating whether to perform detailed extraction
+        - detailed_extraction (bool): Parameter kept for interface compatibility. 
+                                     All extractions now perform detailed analysis since
+                                     language processors are reliable for supported languages.
     
     Returns:
     --------
         - CodeFile: Returns a CodeFile object with language-specific analysis
     """
-    # For ALL languages including Python, try language-specific processors
-    if detailed_extraction:
+    # Always try language-specific processors first (including Python!)
+    try:
+        from .language_processors import LanguageProcessorRegistry
+        from tree_sitter_language_pack import get_language, get_parser
+        
+        # Get the appropriate language processor (including Python!)
+        processor = LanguageProcessorRegistry.get_processor(language)
+        
+        # Parse the file
+        async with aiofiles.open(file_path, "r", encoding="utf-8", errors="replace") as f:
+            source_code = await f.read()
+        
+        # Get tree-sitter parser for this language
         try:
-            from .language_processors import LanguageProcessorRegistry
-            from tree_sitter_language_pack import get_language, get_parser
+            ts_language = get_language(language)
+            parser = get_parser(language)
             
-            # Get the appropriate language processor (including Python!)
-            processor = LanguageProcessorRegistry.get_processor(language)
+            # Use the correct tree-sitter API (property assignment)
+            # This is the idiomatic approach for tree-sitter >= 0.24.0
+            parser.language = ts_language
             
-            # Parse the file
-            async with aiofiles.open(file_path, "r", encoding="utf-8", errors="replace") as f:
-                source_code = await f.read()
+            # Parse the source code
+            tree = parser.parse(bytes(source_code, "utf-8"))
             
-            # Get tree-sitter parser for this language
-            try:
-                ts_language = get_language(language)
-                parser = get_parser(language)
-                # tree-sitter parser constructor takes language as argument, not set_language
-                if hasattr(parser, 'set_language'):
-                    parser.set_language(ts_language)
-                else:
-                    # For newer tree-sitter versions, recreate parser with language
-                    from tree_sitter import Parser
-                    parser = Parser(ts_language)
-                
-                # Parse the source code
-                tree = parser.parse(bytes(source_code, "utf-8"))
-                
-                # Create CodeFile object
-                file_path_relative_to_repo = file_path[len(repo_path) + 1:] if file_path.startswith(repo_path) else file_path
-                code_file = CodeFile(
-                    id=uuid5(NAMESPACE_OID, file_path),
-                    name=file_path_relative_to_repo,
-                    source_code=source_code,
-                    file_path=file_path,
-                    language=language,
-                )
-                
-                # Extract language-specific entities
-                imports = processor.extract_imports(tree.root_node, file_path, bytes(source_code, "utf-8"))
-                functions = processor.extract_functions(tree.root_node, file_path, bytes(source_code, "utf-8"))
-                classes = processor.extract_classes(tree.root_node, file_path, bytes(source_code, "utf-8"))
-                
-                # Add extracted entities to CodeFile
-                code_file.depends_on.extend(imports)
-                code_file.provides_function_definition.extend(functions)
-                code_file.provides_class_definition.extend(classes)
-                
-                logger.debug(f"Successfully processed {language} file: {file_path}")
-                return code_file
-                
-            except Exception as ts_error:
-                logger.warning(f"Tree-sitter parsing failed for {language} file {file_path}: {ts_error}")
-                # Fall through to stub creation
-                
-        except ImportError as import_error:
-            logger.debug(f"Language processor not available for {language}: {import_error}")
-            # Fall through to stub creation
-        except Exception as processor_error:
-            logger.warning(f"Language processor failed for {language} file {file_path}: {processor_error}")
-            # Fall through to stub creation
+            # Create CodeFile object
+            file_path_relative_to_repo = file_path[len(repo_path) + 1:] if file_path.startswith(repo_path) else file_path
+            code_file = CodeFile(
+                id=uuid5(NAMESPACE_OID, file_path),
+                name=file_path_relative_to_repo,
+                source_code=source_code,
+                file_path=file_path,
+                language=language,
+            )
+            
+            # Extract language-specific entities
+            imports = processor.extract_imports(tree.root_node, file_path, bytes(source_code, "utf-8"))
+            functions = processor.extract_functions(tree.root_node, file_path, bytes(source_code, "utf-8"))
+            classes = processor.extract_classes(tree.root_node, file_path, bytes(source_code, "utf-8"))
+            
+            # Add extracted entities to CodeFile
+            code_file.depends_on.extend(imports)
+            code_file.provides_function_definition.extend(functions)
+            code_file.provides_class_definition.extend(classes)
+            
+            logger.debug(f"Successfully processed {language} file: {file_path}")
+            return code_file
+            
+        except Exception as ts_error:
+            logger.warning(f"Tree-sitter parsing failed for {language} file {file_path}: {ts_error}")
+            # Fall through to original implementation
+            
+    except ImportError as import_error:
+        logger.debug(f"Language processor not available for {language}: {import_error}")
+        # Fall through to original implementation
+    except Exception as processor_error:
+        logger.warning(f"Language processor failed for {language} file {file_path}: {processor_error}")
+        # Fall through to original implementation
     
-    # Fallback: create minimal CodeFile stub (preserves existing behavior)
+    # Fallback: Use original implementation (preserves existing behavior)
     async with aiofiles.open(file_path, "r", encoding="utf-8", errors="replace") as f:
         source_code = await f.read()
     

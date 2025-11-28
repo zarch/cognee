@@ -407,7 +407,8 @@ class TestTypeScriptProcessorEnhanced:
         assert parser == mock_parser
         mock_get_language.assert_called_once_with("typescript")
         mock_get_parser.assert_called_once_with("typescript")
-        mock_parser.set_language.assert_called_once_with(mock_language)
+        # Check that property assignment was used (tree-sitter v0.24.0 API)
+        assert mock_parser.language == mock_language
 
     @patch("tree_sitter_language_pack.get_language")
     @patch("tree_sitter_language_pack.get_parser")

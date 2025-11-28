@@ -78,7 +78,8 @@ class TestTypeScriptProcessor(unittest.TestCase):
             self.assertIsNotNone(parser)
             mock_get_language.assert_called_once_with("typescript")
             mock_get_parser.assert_called_once_with("typescript")
-            mock_parser.set_language.assert_called_once_with(mock_language)
+            # Check that property assignment was used (tree-sitter v0.24.0 API)
+            self.assertEqual(mock_parser.language, mock_language)
 
     def test_get_typescript_parser_fallback_to_javascript(self):
         """Test TypeScript parser initialization with JavaScript fallback."""
@@ -498,8 +499,7 @@ class TestTypeScriptProcessorMCPCompatibility(unittest.TestCase):
         self.assertIn("typescript", supported)
         self.assertIn("ts", supported)
 
-    @pytest.mark.asyncio
-    async def test_with_real_typescript_file_integration(self):
+    def test_with_real_typescript_file_integration(self):
         """Test full integration with real TypeScript file through get_language_specific_dependencies."""
         from cognee.tasks.repo_processor.get_local_dependencies import (
             get_language_specific_dependencies,
@@ -551,9 +551,10 @@ export default UserService;
 
         try:
             # Test the integration function that uses TypeScriptProcessor
-            result = await get_language_specific_dependencies(
+            # Run the async function in the unittest context
+            result = asyncio.run(get_language_specific_dependencies(
                 temp_path, temp_path, "typescript", detailed_extraction=True
-            )
+            ))
 
             # Verify MCP compatibility
             self.assertIsNotNone(result)

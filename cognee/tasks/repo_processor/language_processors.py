@@ -13,6 +13,11 @@ understanding of code for knowledge graph generation.
 
 from abc import ABC, abstractmethod
 from typing import List, Optional
+
+try:
+    from tree_sitter_language_pack import Parser, Language
+except ImportError:
+    from tree_sitter import Parser, Language
 from tree_sitter import Node
 from cognee.shared.CodeGraphEntities import (
     ImportStatement,
@@ -27,7 +32,7 @@ logger = get_logger()
 class LanguageProcessor(ABC):
     """Abstract base class for language-specific code processors."""
 
-    def __init__(self, language: str):
+    def __init__(self, language: str) -> None:
         self.language = language
 
     @abstractmethod
@@ -55,6 +60,25 @@ class LanguageProcessor(ABC):
         """Get the text content of a node."""
         return source_code[node.start_byte : node.end_byte].decode("utf-8", errors="ignore")
 
+    def _find_child_by_type(self, node: Node, node_type: str) -> Optional[Node]:
+        """Find the first child node of a specific type."""
+        if not hasattr(node, "children"):
+            return None
+
+        for child in node.children:
+            if hasattr(child, "type") and child.type == node_type:
+                return child
+        return None
+
+    def _find_children_by_type(self, node: Node, node_type: str) -> List[Node]:
+        """Find all child nodes of a specific type."""
+        if not hasattr(node, "children"):
+            return []
+
+        return [
+            child for child in node.children if hasattr(child, "type") and child.type == node_type
+        ]
+
 
 class GoProcessor(LanguageProcessor):
     """Processor for Go language code."""
@@ -70,12 +94,12 @@ class GoProcessor(LanguageProcessor):
     CONST_NODE_TYPES = ["const_declaration", "const_spec"]
     STRUCT_TAG_NODE_TYPES = ["field_tag", "raw_string_literal", "interpreted_string_literal"]
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__("go")
-        self._language_parser = None
-        self._go_language = None
+        self._language_parser: Parser | None = None
+        self._go_language: Language | None = None
 
-    def _get_go_parser(self):
+    def _get_go_parser(self) -> Parser | None:
         """Lazy initialization of Go tree-sitter parser."""
         try:
             from tree_sitter_language_pack import get_language, get_parser
@@ -83,8 +107,8 @@ class GoProcessor(LanguageProcessor):
             if self._language_parser is None:
                 self._go_language = get_language("go")
                 self._language_parser = get_parser("go")
-                # Set the language explicitly for compatibility with tests
-                self._language_parser.set_language(self._go_language)
+                # Set the language explicitly using property assignment
+                self._language_parser.language = self._go_language
 
             return self._language_parser
         except ImportError:
@@ -284,13 +308,13 @@ class GoProcessor(LanguageProcessor):
 
         return ""
 
-    def _find_child_by_type(self, node: Node, target_type: str) -> Optional[Node]:
+    def _find_child_by_type(self, node: Node, node_type: str) -> Optional[Node]:
         """Find first child node of specified type."""
         for child in node.children:
-            if child.type == target_type:
+            if child.type == node_type:
                 return child
             # Recursively search
-            found = self._find_child_by_type(child, target_type)
+            found = self._find_child_by_type(child, node_type)
             if found:
                 return found
         return None
@@ -611,12 +635,12 @@ class RustProcessor(LanguageProcessor):
     STATIC_NODE_TYPES = ["static_item"]
     ATTRIBUTE_NODE_TYPES = ["attribute_item", "inner_attribute_item", "meta_item"]
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__("rust")
-        self._language_parser = None
-        self._rust_language = None
+        self._language_parser: Parser | None = None
+        self._rust_language: Language | None = None
 
-    def _get_rust_parser(self):
+    def _get_rust_parser(self) -> Parser | None:
         """Lazy initialization of Rust tree-sitter parser."""
         try:
             from tree_sitter_language_pack import get_language, get_parser
@@ -624,8 +648,8 @@ class RustProcessor(LanguageProcessor):
             if self._language_parser is None:
                 self._rust_language = get_language("rust")
                 self._language_parser = get_parser("rust")
-                # Set the language explicitly for compatibility with tests
-                self._language_parser.set_language(self._rust_language)
+                # Set the language explicitly using property assignment
+                self._language_parser.language = self._rust_language
 
             return self._language_parser
         except ImportError:
@@ -1107,13 +1131,13 @@ class RustProcessor(LanguageProcessor):
 
         return ""
 
-    def _find_child_by_type(self, node: Node, target_type: str) -> Optional[Node]:
+    def _find_child_by_type(self, node: Node, node_type: str) -> Optional[Node]:
         """Find first child node of specified type."""
         for child in node.children:
-            if child.type == target_type:
+            if child.type == node_type:
                 return child
             # Recursively search
-            found = self._find_child_by_type(child, target_type)
+            found = self._find_child_by_type(child, node_type)
             if found:
                 return found
         return None
@@ -1148,12 +1172,12 @@ class JavascriptProcessor(LanguageProcessor):
     TYPE_NODE_TYPES = []  # JSDoc types in .js files
     DECORATOR_NODE_TYPES = ["decorator", "identifier"]  # ES decorators
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__("javascript")
-        self._language_parser = None
-        self._javascript_language = None
+        self._language_parser: Parser | None = None
+        self._javascript_language: Language | None = None
 
-    def _get_javascript_parser(self):
+    def _get_javascript_parser(self) -> Parser | None:
         """Lazy initialization of JavaScript tree-sitter parser."""
         try:
             from tree_sitter_language_pack import get_language, get_parser
@@ -1492,7 +1516,12 @@ class JavascriptProcessor(LanguageProcessor):
         """Extract ES decorators from JavaScript."""
         decorators = []
 
-        if node.type in self.DECORATOR_NODE_TYPES and node.text.startswith(b"@"):
+        if (
+            node.type in self.DECORATOR_NODE_TYPES
+            and hasattr(node, "text")
+            and node.text
+            and node.text.startswith(b"@")
+        ):
             try:
                 decorator_text = self.get_node_text(node, source_code)
 
@@ -1985,25 +2014,25 @@ class JavascriptProcessor(LanguageProcessor):
         # For now, keep basic extraction - will be improved with tree-sitter usage
         return ""
 
-    def _find_child_by_type(self, node: Node, target_type: str) -> Optional[Node]:
+    def _find_child_by_type(self, node: Node, node_type: str) -> Optional[Node]:
         """Find first child node of specified type."""
         for child in node.children:
-            if child.type == target_type:
+            if child.type == node_type:
                 return child
             # Recursively search
-            found = self._find_child_by_type(child, target_type)
+            found = self._find_child_by_type(child, node_type)
             if found:
                 return found
         return None
 
-    def _find_children_by_type(self, node: Node, target_type: str) -> List[Node]:
+    def _find_children_by_type(self, node: Node, node_type: str) -> List[Node]:
         """Find all child nodes of specified type."""
         children = []
         for child in node.children:
-            if child.type == target_type:
+            if child.type == node_type:
                 children.append(child)
             # Recursively search
-            children.extend(self._find_children_by_type(child, target_type))
+            children.extend(self._find_children_by_type(child, node_type))
         return children
 
 
@@ -2011,11 +2040,11 @@ class TypeScriptProcessor(JavascriptProcessor):
     """Processor for TypeScript language code with type-aware analysis."""
 
     # Override language
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
         self.language = "typescript"
-        self._language_parser = None
-        self._typescript_language = None
+        self._language_parser: Parser | None = None
+        self._typescript_language: Language | None = None
 
     # TypeScript-specific node types based on tree-sitter-typescript grammar
     IMPORT_NODE_TYPES = [
@@ -2098,7 +2127,7 @@ class TypeScriptProcessor(JavascriptProcessor):
     ABSTRACT_NODE_TYPES = ["abstract_class_declaration", "abstract_method_signature"]
     GENERIC_NODE_TYPES = ["type_parameters", "type_argument_list", "type_constraint"]
 
-    def _get_typescript_parser(self):
+    def _get_typescript_parser(self) -> Parser | None:
         """Lazy initialization of TypeScript tree-sitter parser."""
         try:
             from tree_sitter_language_pack import get_language, get_parser
@@ -2113,8 +2142,8 @@ class TypeScriptProcessor(JavascriptProcessor):
                     self._typescript_language = get_language("javascript")
                     self._language_parser = get_parser("javascript")
 
-                # Set the language explicitly for compatibility with tests
-                self._language_parser.set_language(self._typescript_language)
+                # Set the language explicitly using property assignment
+                self._language_parser.language = self._typescript_language
 
             return self._language_parser
         except ImportError:
@@ -2554,9 +2583,12 @@ class TypeScriptProcessor(JavascriptProcessor):
         return names
 
     # Override parent methods to use TypeScript parser
-    def _get_javascript_parser(self):
+    def _get_javascript_parser(self) -> Parser:
         """Override to use TypeScript parser."""
-        return self._get_typescript_parser()
+        parser = self._get_typescript_parser()
+        if parser is None:
+            raise RuntimeError("Failed to get TypeScript parser")
+        return parser
 
 
 class PythonProcessor(LanguageProcessor):
@@ -2602,21 +2634,32 @@ class PythonProcessor(LanguageProcessor):
         "class_definition"  # Detected via Protocol inheritance
     ]
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__("python")
-        self._language_parser = None
-        self._python_language = None
+        self._language_parser: Parser | None = None
+        self._python_language: Language | None = None
 
-    def _get_python_parser(self):
-        """Lazy initialization of Python tree-sitter parser."""
+    def _get_python_parser(self) -> Parser | None:
+        """
+        Lazy initialization of Python tree-sitter parser.
+
+        Note: This handles tree-sitter API version differences to fix pyrefly error:
+        ERROR Object of class `Parser` has no attribute `set_language` [missing-attribute]
+
+        Different tree-sitter versions have different APIs:
+        - Older versions: parser.set_language(language)
+        - Newer versions: Parser(language) constructor
+        """
         try:
             from tree_sitter_language_pack import get_language, get_parser
 
             if self._language_parser is None:
                 self._python_language = get_language("python")
                 self._language_parser = get_parser("python")
-                # Set the language explicitly for compatibility with tests
-                self._language_parser.set_language(self._python_language)
+
+                # Use the correct tree-sitter API (property assignment)
+                # This is the idiomatic approach for tree-sitter >= 0.24.0
+                self._language_parser.language = self._python_language
 
             return self._language_parser
         except ImportError:
@@ -2631,15 +2674,29 @@ class PythonProcessor(LanguageProcessor):
         """Extract Python import statements with enhanced pattern support."""
         imports = []
 
+        # Always recursively check children first (safe iteration)
+        if hasattr(node, "children") and hasattr(node.children, "__iter__"):
+            try:
+                for child in node.children:
+                    imports.extend(self.extract_imports(child, file_path, source_code))
+            except (TypeError, AttributeError):
+                # Skip if children is not iterable
+                pass
+
         # Check if current node is an import node and extract from it
         if node is not None and hasattr(node, "type") and node.type in self.IMPORT_NODE_TYPES:
             try:
                 # Real extraction logic for import nodes
-                node_text = self.get_node_text(node, source_code)
-                
+                if hasattr(node, "text") and node.text:
+                    # Use node.text directly (it's already bytes)
+                    node_text = node.text.decode("utf-8", errors="ignore")
+                else:
+                    # Fallback to get_node_text
+                    node_text = self.get_node_text(node, source_code)
+
                 if node.type == "import_statement":
                     # Handle "import module" or "import module as alias"
-                    parts = node_text.split()
+                    parts = node_text.strip().split()
                     if len(parts) >= 2:
                         module_name = parts[1].split(" as ")[0]  # Remove alias if present
                         import_stmt = ImportStatement(
@@ -2648,20 +2705,24 @@ class PythonProcessor(LanguageProcessor):
                             start_point=node.start_point,
                             end_point=node.end_point,
                             file_path=file_path,
-                            source_code=node.text,
+                            source_code=node.text
+                            if hasattr(node, "text")
+                            else source_code[node.start_byte : node.end_byte],
                         )
                         imports.append(import_stmt)
-                
+
                 elif node.type == "import_from_statement":
                     # Handle "from module import name" or "from module import name as alias"
-                    if " from " in node_text and " import " in node_text:
+                    if "from " in node_text and " import " in node_text:
                         # Extract module name
-                        module_part = node_text.split(" from ")[1].split(" import ")[0].strip()
-                        
+                        module_part = node_text.split("from ")[1].split(" import ")[0].strip()
+
                         # Extract imported names
-                        import_part = node_text.split(" import ")[1].strip()
-                        imported_names = [name.strip().split(" as ")[0] for name in import_part.split(",")]
-                        
+                        import_part = node_text.split("import ")[1].strip()
+                        imported_names = [
+                            name.strip().split(" as ")[0] for name in import_part.split(",")
+                        ]
+
                         for imported_name in imported_names:
                             import_stmt = ImportStatement(
                                 name=imported_name,
@@ -2669,21 +2730,14 @@ class PythonProcessor(LanguageProcessor):
                                 start_point=node.start_point,
                                 end_point=node.end_point,
                                 file_path=file_path,
-                                source_code=node.text,
+                                source_code=node.text
+                                if hasattr(node, "text")
+                                else source_code[node.start_byte : node.end_byte],
                             )
                             imports.append(import_stmt)
 
             except Exception as e:
                 logger.debug(f"Error parsing Python import: {e}")
-
-        # Always recursively check children (safe iteration)
-        if hasattr(node, "children") and hasattr(node.children, "__iter__"):
-            try:
-                for child in node.children:
-                    imports.extend(self.extract_imports(child, file_path, source_code))
-            except (TypeError, AttributeError):
-                # Skip if children is not iterable
-                pass
 
         return imports
 
@@ -2693,30 +2747,7 @@ class PythonProcessor(LanguageProcessor):
         """Extract Python function definitions with async and decorator support."""
         functions = []
 
-        # Check if current node is a function node and extract from it
-        if node is not None and hasattr(node, "type") and node.type in self.FUNCTION_NODE_TYPES:
-            try:
-                # Real extraction logic for function nodes
-                function_name = self.get_node_text(node, source_code)
-                
-                # Extract function name from identifier node
-                name_node = self._find_child_by_type(node, "identifier")
-                if name_node:
-                    function_name = self.get_node_text(name_node, source_code)
-                
-                function_def = FunctionDefinition(
-                    name=function_name,
-                    start_point=node.start_point,
-                    end_point=node.end_point,
-                    file_path=file_path,
-                    source_code=node.text,
-                )
-                functions.append(function_def)
-
-            except Exception as e:
-                logger.debug(f"Error parsing Python function: {e}")
-
-        # Always recursively check children (safe iteration)
+        # Always recursively check children first (safe iteration)
         if hasattr(node, "children") and hasattr(node.children, "__iter__"):
             try:
                 for child in node.children:
@@ -2724,6 +2755,34 @@ class PythonProcessor(LanguageProcessor):
             except (TypeError, AttributeError):
                 # Skip if children is not iterable
                 pass
+
+        # Check if current node is a function node and extract from it
+        if node is not None and hasattr(node, "type") and node.type in self.FUNCTION_NODE_TYPES:
+            try:
+                # Extract function name from identifier node
+                name_node = self._find_child_by_type(node, "identifier")
+                if name_node:
+                    if hasattr(name_node, "text") and name_node.text:
+                        function_name = name_node.text.decode("utf-8", errors="ignore")
+                    else:
+                        function_name = self.get_node_text(name_node, source_code)
+                else:
+                    # Fallback: try to extract from function_definition node
+                    function_name = f"function_{node.start_point[0]}_{node.start_point[1]}"
+
+                function_def = FunctionDefinition(
+                    name=function_name,
+                    start_point=node.start_point,
+                    end_point=node.end_point,
+                    file_path=file_path,
+                    source_code=node.text
+                    if hasattr(node, "text")
+                    else source_code[node.start_byte : node.end_byte],
+                )
+                functions.append(function_def)
+
+            except Exception as e:
+                logger.debug(f"Error parsing Python function: {e}")
 
         return functions
 
@@ -2733,30 +2792,7 @@ class PythonProcessor(LanguageProcessor):
         """Extract Python class definitions with inheritance and decorator support."""
         classes = []
 
-        # Check if current node is a class node and extract from it
-        if node is not None and hasattr(node, "type") and node.type in self.CLASS_NODE_TYPES:
-            try:
-                # Real extraction logic for class nodes
-                class_name = self.get_node_text(node, source_code)
-                
-                # Extract class name from identifier node
-                name_node = self._find_child_by_type(node, "identifier")
-                if name_node:
-                    class_name = self.get_node_text(name_node, source_code)
-                
-                class_def = ClassDefinition(
-                    name=class_name,
-                    start_point=node.start_point,
-                    end_point=node.end_point,
-                    file_path=file_path,
-                    source_code=node.text,
-                )
-                classes.append(class_def)
-
-            except Exception as e:
-                logger.debug(f"Error parsing Python class: {e}")
-
-        # Always recursively check children (safe iteration)
+        # Always recursively check children first (safe iteration)
         if hasattr(node, "children") and hasattr(node.children, "__iter__"):
             try:
                 for child in node.children:
@@ -2765,13 +2801,41 @@ class PythonProcessor(LanguageProcessor):
                 # Skip if children is not iterable
                 pass
 
+        # Check if current node is a class node and extract from it
+        if node is not None and hasattr(node, "type") and node.type in self.CLASS_NODE_TYPES:
+            try:
+                # Extract class name from identifier node
+                name_node = self._find_child_by_type(node, "identifier")
+                if name_node:
+                    if hasattr(name_node, "text") and name_node.text:
+                        class_name = name_node.text.decode("utf-8", errors="ignore")
+                    else:
+                        class_name = self.get_node_text(name_node, source_code)
+                else:
+                    # Fallback: try to extract from class_definition node
+                    class_name = f"class_{node.start_point[0]}_{node.start_point[1]}"
+
+                class_def = ClassDefinition(
+                    name=class_name,
+                    start_point=node.start_point,
+                    end_point=node.end_point,
+                    file_path=file_path,
+                    source_code=node.text
+                    if hasattr(node, "text")
+                    else source_code[node.start_byte : node.end_byte],
+                )
+                classes.append(class_def)
+
+            except Exception as e:
+                logger.debug(f"Error parsing Python class: {e}")
+
         return classes
 
 
 class GenericProcessor(LanguageProcessor):
     """Fallback processor for languages that don't have specific processors yet."""
 
-    def __init__(self, language: str):
+    def __init__(self, language: str) -> None:
         super().__init__(language)
 
     def extract_imports(
@@ -2898,7 +2962,7 @@ class LanguageProcessorRegistry:
                 return processor
 
     @classmethod
-    def register_processor(cls, language: str, processor: LanguageProcessor):
+    def register_processor(cls, language: str, processor: LanguageProcessor) -> None:
         """Register a custom processor for a language."""
         cls.processors[language] = processor
 
